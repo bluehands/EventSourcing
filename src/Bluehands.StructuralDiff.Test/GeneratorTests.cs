@@ -149,6 +149,61 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void Diffs_the_base_property_when_a_field_hides_it()
+    {
+        var differences = Run("""
+            using Bluehands.StructuralDiff;
+            public class Base(string name) { public string Name { get; } = name; }
+            public class Derived(string name) : Base(name) { public new int Name = 1; }
+            [Diff(typeof(Derived))] public static partial class Comparisons;
+            public static class Scenario { public static object Run() => Comparisons.Diff(new Derived("a"), new Derived("b")); }
+            """);
+        var difference = Assert.Single(differences);
+        Assert.Equal(("Name", "a", "b"), (difference.PropertyPath.ToString(), difference.OldValue, difference.NewValue));
+    }
+
+    [Fact]
+    public void Diffs_the_base_property_when_the_hiding_getter_is_inaccessible()
+    {
+        var differences = Run("""
+            using Bluehands.StructuralDiff;
+            public class Base(string name) { public string Name { get; } = name; }
+            public class Derived(string name) : Base(name) { public new string Name { private get; init; } = "x"; }
+            [Diff(typeof(Derived))] public static partial class Comparisons;
+            public static class Scenario { public static object Run() => Comparisons.Diff(new Derived("a"), new Derived("b")); }
+            """);
+        Assert.Equal(["Name"], differences.Select(d => d.PropertyPath.ToString()));
+    }
+
+    [Fact]
+    public void Diffs_the_inherited_property_when_a_derived_interface_hides_it_with_a_method()
+    {
+        var differences = Run("""
+            using Bluehands.StructuralDiff;
+            public interface IBase { string Name { get; } }
+            public interface IDerived : IBase { new int Name() => 0; }
+            public record Impl(string Name) : IDerived { int IDerived.Name() => 1; }
+            [Diff(typeof(IDerived))] public static partial class Comparisons;
+            public static class Scenario { public static object Run() => Comparisons.Diff((IDerived)new Impl("a"), new Impl("b")); }
+            """);
+        Assert.Equal("Name", Assert.Single(differences).PropertyPath.ToString());
+    }
+
+    [Fact]
+    public void Prefers_the_most_derived_hiding_property_in_a_derived_interface()
+    {
+        var differences = Run("""
+            using Bluehands.StructuralDiff;
+            public interface IBase { string Name { get; } }
+            public interface IDerived : IBase { new int Name { get; } }
+            public record Impl(string Name, int Other) : IDerived { int IDerived.Name => Other; }
+            [Diff(typeof(IDerived))] public static partial class Comparisons;
+            public static class Scenario { public static object Run() => Comparisons.Diff((IDerived)new Impl("a", 1), new Impl("a", 2)); }
+            """);
+        var difference = Assert.Single(differences);
+        Assert.Equal((1, 2), (difference.OldValue, difference.NewValue));
+    }
+    [Fact]
     public void Atomic_interface_configuration_preserves_value_granularity()
     {
         var differences = Run("""

@@ -12,7 +12,7 @@ public enum DiffFallbackReason
     /// <summary>A keyed collection contains a null element; it was compared by position.</summary>
     NullElement,
 
-    /// <summary>Two dictionaries expose different key comparers; keys were matched with the new dictionary's comparer.</summary>
+    /// <summary>Two dictionaries or two sets expose different comparers; keys or members were matched with the new collection's comparer.</summary>
     KeyComparerMismatch,
 
     /// <summary>Two distinct instances of a runtime type unknown to the generator were compared with Equals.</summary>

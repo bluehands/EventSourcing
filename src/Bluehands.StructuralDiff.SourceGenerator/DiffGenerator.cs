@@ -491,17 +491,22 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 foreach (var property in model.Properties)
                 {
                     var name = Escape(property.Name);
+                    var qualify = HidesProperty(type, property) && compilation.IsSymbolAccessibleWithin(property.ContainingType, host)
+                        ? Name(property.ContainingType) : null;
+                    string Access(string value) => qualify is null ? $"{value}.{name}" : $"(({qualify}){value}).{name}";
+                    var oldAccess = Access("oldValue");
+                    var newAccess = Access("newValue");
                     var literal = SymbolDisplay.FormatLiteral(property.Name, true);
                     var propertyType = NullableName(property.Type);
                     var hasCustom = HasCustom(property.Type);
                     if (!hasCustom && models.TryGetValue(property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), out var propertyModel) && propertyModel.Atomic)
-                        Line($"        if (!global::System.Collections.Generic.EqualityComparer<{propertyType}>.Default.Equals(oldValue.{name}, newValue.{name})) collector.Changed({literal}, oldValue.{name}, newValue.{name});");
+                        Line($"        if (!global::System.Collections.Generic.EqualityComparer<{propertyType}>.Default.Equals({oldAccess}, {newAccess})) collector.Changed({literal}, {oldAccess}, {newAccess});");
                     else
                     {
-                        var shortcut = property.Type.IsReferenceType && !hasCustom ? $"!global::System.Object.ReferenceEquals(oldValue.{name}, newValue.{name}) && " : "";
+                        var shortcut = property.Type.IsReferenceType && !hasCustom ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
                         Line($"        if ({shortcut}collector.Enter({literal}))");
                         Line("        {");
-                        Line($"            CollectDifferences(oldValue.{name}, newValue.{name}, collector);");
+                        Line($"            CollectDifferences({oldAccess}, {newAccess}, collector);");
                         Line("            collector.Exit();");
                         Line("        }");
                     }
@@ -544,6 +549,22 @@ public sealed class DiffGenerator : IIncrementalGenerator
     static INamedTypeSymbol? FindInterface(ITypeSymbol type, string definition) =>
         type is INamedTypeSymbol named && named.OriginalDefinition.ToDisplayString() == definition ? named :
             type.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.ToDisplayString() == definition);
+
+    // True when "value.Name" on the model type would not bind to the selected property, because a more-derived type declares another member of that name.
+    static bool HidesProperty(ITypeSymbol type, IPropertySymbol property)
+    {
+        var declaring = property.ContainingType;
+        if (SymbolEqualityComparer.Default.Equals(declaring, type)) return false;
+        if (type.TypeKind != TypeKind.Interface)
+        {
+            for (ITypeSymbol? current = type; current is not null && !SymbolEqualityComparer.Default.Equals(current, declaring); current = current.BaseType)
+                if (current.GetMembers(property.Name).Length > 0) return true;
+            return false;
+        }
+        return RelatedTypes(type).Any(t => !SymbolEqualityComparer.Default.Equals(t, declaring) &&
+            (SymbolEqualityComparer.Default.Equals(t, type) || t.AllInterfaces.Contains(declaring, SymbolEqualityComparer.Default)) &&
+            t.GetMembers(property.Name).Length > 0);
+    }
 
     static IEnumerable<ITypeSymbol> RelatedTypes(ITypeSymbol type)
     {

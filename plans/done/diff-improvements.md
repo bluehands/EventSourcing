@@ -44,3 +44,9 @@ Done: keys are matched with the dictionaries' own comparer. When both sides expo
 ## Diffs never throw because of data
 
 Done: invalid keyed lists (duplicate/null keys, null elements), dictionaries with different exposed key comparers and unknown runtime subtypes no longer throw. They report a `DiffFallback` through the optional `DiffSettings.OnFallback` callback and fall back to positional comparison, key matching with the new dictionary's comparer and `Equals` respectively. `HasDifferences` now equals `!Diff(...).IsEmpty` exactly; with early stop it may report fewer fallbacks. Covered by the fallback tests in `RuntimeTests`, `DictionaryComparerTests` and `GeneratorTests`.
+
+## Review fixes
+
+- Sets with different exposed comparers (HashSet, ImmutableHashSet, FrozenSet) report KeyComparerMismatch; membership is decided by the new set's comparer.
+- Declined: buffering single-pass inputs for the keyed positional fallback. Immutable models use repeatable collections, buffering would allocate on every keyed comparison of non-list inputs, and the same model instance is compared repeatedly (previous → current, current → next), so a single-pass collection breaks on the next comparison anyway; the requirement is documented instead.
+- Generated code casts to the declaring type when a more-derived member hides the diffed property (((global::Base)oldValue).Name).

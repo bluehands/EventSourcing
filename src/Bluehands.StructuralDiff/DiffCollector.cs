@@ -374,43 +374,108 @@ public sealed class DiffCollector
         Exit();
     }
 
-    /// <summary>Compares sets by membership; differences are reported at the current path.</summary>
+    /// <summary>
+    /// Compares sets by membership; differences are reported at the current path.
+    /// When both sets expose different comparers, a <see cref="DiffFallbackReason.KeyComparerMismatch"/> fallback is reported
+    /// and membership is decided by the new set's comparer, because the diff describes the transition to the new state:
+    /// old items the new set doesn't contain are removed, new items no old item is equal to (under the new comparer) are added.
+    /// Several old items that collapse onto one new item are not reported as removed.
+    /// </summary>
     public void Set<T>(IReadOnlySet<T>? oldValue, IReadOnlySet<T>? newValue)
     {
-        if (Precheck(oldValue, newValue) || oldValue!.SetEquals(newValue!)) return;
-        foreach (var item in oldValue)
+        if (Precheck(oldValue, newValue)) return;
+        if (ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var newComparer))
+        {
+            SetNewComparer(oldValue!, newValue!, newComparer);
+            return;
+        }
+        if (newValue!.SetEquals(oldValue!)) return;
+        foreach (var item in oldValue!)
         {
             if (Stopped) return;
-            if (!newValue!.Contains(item)) Removed(item);
+            if (!newValue.Contains(item)) Removed(item);
         }
-        foreach (var item in newValue!)
+        foreach (var item in newValue)
         {
             if (Stopped) return;
             if (!oldValue.Contains(item)) Added(item);
         }
     }
 
-    /// <summary>Compares sets by membership; differences are reported at the current path.</summary>
+    /// <summary>Compares sets by membership; differences are reported at the current path. Different exposed comparers are handled as described for <see cref="Set{T}(IReadOnlySet{T}?, IReadOnlySet{T}?)"/>.</summary>
     public void Set<T>(ISet<T>? oldValue, ISet<T>? newValue)
     {
-        if (Precheck(oldValue, newValue) || oldValue!.SetEquals(newValue!)) return;
-        foreach (var item in oldValue)
+        if (Precheck(oldValue, newValue)) return;
+        if (ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var newComparer))
+        {
+            SetNewComparer(oldValue!, newValue!, newComparer);
+            return;
+        }
+        if (newValue!.SetEquals(oldValue!)) return;
+        foreach (var item in oldValue!)
         {
             if (Stopped) return;
-            if (!newValue!.Contains(item)) Removed(item);
+            if (!newValue.Contains(item)) Removed(item);
         }
-        foreach (var item in newValue!)
+        foreach (var item in newValue)
         {
             if (Stopped) return;
             if (!oldValue.Contains(item)) Added(item);
         }
     }
 
+    static IEqualityComparer<T>? SetComparer<T>(object? set) => set switch
+    {
+        HashSet<T> s => s.Comparer,
+        ImmutableHashSet<T> s => s.KeyComparer,
+        System.Collections.Frozen.FrozenSet<T> s => s.Comparer,
+        _ => null
+    };
+
+    void SetNewComparer<T>(IEnumerable<T> oldValue, ICollection<T> newValue, IEqualityComparer<T> newComparer)
+    {
+        ReportSetComparerMismatch();
+        var oldItems = new HashSet<T>(oldValue, newComparer);
+        foreach (var item in oldValue)
+        {
+            if (Stopped) return;
+            if (!newValue.Contains(item)) Removed(item);
+        }
+        foreach (var item in newValue)
+        {
+            if (Stopped) return;
+            if (!oldItems.Contains(item)) Added(item);
+        }
+    }
+
+    void SetNewComparer<T>(IEnumerable<T> oldValue, IReadOnlySet<T> newValue, IEqualityComparer<T> newComparer)
+    {
+        ReportSetComparerMismatch();
+        var oldItems = new HashSet<T>(oldValue, newComparer);
+        foreach (var item in oldValue)
+        {
+            if (Stopped) return;
+            if (!newValue.Contains(item)) Removed(item);
+        }
+        foreach (var item in newValue)
+        {
+            if (Stopped) return;
+            if (!oldItems.Contains(item)) Added(item);
+        }
+    }
+
+    void ReportSetComparerMismatch()
+    {
+        if (_settings?.OnFallback is { } callback)
+            callback(new(Path, DiffFallbackReason.KeyComparerMismatch,
+                $"The sets at '{Path}' use different comparers; membership is decided by the new set's comparer."));
+    }
     /// <summary>
     /// Compares collections matched by key, ignoring order. For null elements, null keys or duplicate keys on either side, one fallback is reported
     /// (<see cref="DiffFallbackReason.NullElement"/>, <see cref="DiffFallbackReason.NullKey"/> or <see cref="DiffFallbackReason.DuplicateKey"/>)
     /// and the collections are compared by position instead.
     /// Sides with the same references in the same order are skipped without validation.
+    /// Both collections must be finite and enumerable more than once; the fallback enumerates them again.
     /// </summary>
     public void Keyed<T, TKey>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue, Func<T, TKey> key, DiffWalk<T> walk) where TKey : notnull
     {
