@@ -4,7 +4,7 @@ var events = builder.AddPostgres("postgres")
     .WithDataVolume()
     .AddDatabase("events");
 
-builder.AddProject<Projects.Meetup>("meetup", launchProfileName: null)
+builder.AddDotnetProject("meetup", "../Meetup/Meetup.csproj", options => options.ExcludeLaunchProfile = true)
     .WithHttpEndpoint()
     .WithReference(events, connectionName: "Postgres")
     .WaitFor(events);
