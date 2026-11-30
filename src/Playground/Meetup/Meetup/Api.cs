@@ -19,11 +19,25 @@ public class Mutation(ICommandBus commandStream, TalksProjection talks)
         var result = await commandStream.SendCommandAndWaitUntilApplied(new RegisterAttendee(talkId, name, mailAddress), talks.ProcessedCommands);
         return result.Match(_ => $"{name} registered", error: e => throw new GraphQLException(e.ToString()));
     }
+
+    public async Task<string> CancelRegistration(string talkId, string name)
+    {
+        var result = await commandStream.SendCommandAndWaitUntilApplied(new CancelRegistration(talkId, name), talks.ProcessedCommands);
+        return result.Match(_ => $"{name} cancelled", error: e => throw new GraphQLException(e.ToString()));
+    }
+
+    public async Task<Talk> UpdateTalk(string talkId, string title, int maxAttendees)
+    {
+        var result = await commandStream.SendCommandAndWaitUntilApplied(new UpdateTalk(talkId, title, maxAttendees), talks.ProcessedCommands);
+        return result.Match(_ => talks.Current.TalksById[talkId], error: e => throw new GraphQLException(e.ToString()));
+    }
 }
 
 public class Query
 {
     public IQueryable<Talk> GetTalks([Service]TalksProjection talks) => talks.Current.TalksById.Values.AsQueryable();
+
+    public IReadOnlyList<TalkHistoryEntry> GetTalkHistory(string talkId, [Service] TalkHistory history) => history.GetHistory(talkId);
 }
 
 public class Subscription
@@ -36,7 +50,14 @@ public class Subscription
 		CancellationToken cancellationToken) => talks.Changes.SelectMany(
 			c => ToTalkChange(c));
 
-	static Option<TalkChanged> ToTalkChange((Talks state, Event @event) c)
+	[Subscribe(With = nameof(SubscribeToTalkDiffs))]
+	public TalkDiff OnTalkDiff([EventMessage] TalkDiff diff, string? talkId = null) => diff;
+
+	public IObservable<TalkDiff> SubscribeToTalkDiffs(
+		[Service] TalkHistory history,
+		string? talkId = null) => history.Diffs.Where(d => talkId == null || d.TalkId == talkId);
+
+	static Option<TalkChanged> ToTalkChange((Talks previous, Talks state, Event @event) c)
 	{
 		if (c.@event.Payload is not ITalkEvent talkEvent) return Option.None<TalkChanged>();
 

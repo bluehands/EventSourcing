@@ -40,6 +40,56 @@ public class RegisterAttendeeCommandProcessor(TalksProjection talks) : Synchrono
 	}
 }
 
+public record CancelRegistration(string TalkId, string Name) : Command;
+
+public class CancelRegistrationCommandProcessor(TalksProjection talks) : SynchronousCommandProcessor<CancelRegistration>
+{
+	public override EventSourcing.Commands.ProcessingResult<Error> ProcessSync(CancelRegistration command)
+	{
+		var @event =
+			from talk in talks.Current.TalksById.Get(command.TalkId)
+			from registered in talk.Validate(IsRegistered)
+			select (
+				new AttendeeCancelled(command.TalkId, command.Name, DateTimeOffset.Now),
+				$"Registration of '{command.Name}' for talk '{talk.Title}' cancelled"
+			);
+
+		return @event.ToProcessingResult();
+
+		IEnumerable<Error> IsRegistered(Talk talk)
+		{
+			if (talk.Attendees.All(a => a.Name != command.Name))
+				yield return Error.NotFound($"{command.Name} is not registered.");
+		}
+	}
+}
+
+public record UpdateTalk(string TalkId, string Title, int MaxAttendees) : Command;
+
+public class UpdateTalkCommandProcessor(TalksProjection talks) : SynchronousCommandProcessor<UpdateTalk>
+{
+	public override EventSourcing.Commands.ProcessingResult<Error> ProcessSync(UpdateTalk command)
+	{
+		var @event =
+			from talk in talks.Current.TalksById.Get(command.TalkId)
+			from valid in talk.Validate(UpdateOk)
+			select (
+				new TalkUpdated(command.TalkId, command.Title, command.MaxAttendees),
+				$"Talk '{talk.Title}' updated"
+			);
+
+		return @event.ToProcessingResult();
+
+		IEnumerable<Error> UpdateOk(Talk _)
+		{
+			if (string.IsNullOrWhiteSpace(command.Title))
+				yield return Error.InvalidInput("Title must not be empty.");
+			if (command.MaxAttendees <= 0)
+				yield return Error.InvalidInput("MaxAttendees must be greater than 0.");
+		}
+	}
+}
+
 public static class DictionaryExtension
 {
 	public static Result<TValue> Get<TKey, TValue>(this IReadOnlyDictionary<TKey, TValue> dict, TKey key)
