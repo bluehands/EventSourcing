@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace EventSourcing.Diff.SourceGenerator;
 
@@ -39,21 +41,124 @@ public sealed class DiffGenerator : IIncrementalGenerator
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
+    static readonly DiagnosticDescriptor[] Descriptors = [InvalidHost, UnsupportedType, InvalidCustomMethod, AmbiguousProperty,
+        UnknownIgnoredProperty, InvalidMatchBy, ConflictingMatchBy];
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var hosts = context.SyntaxProvider.ForAttributeWithMetadataName(AttributeName,
-            static (node, _) => node is TypeDeclarationSyntax,
-            static (attributeContext, _) => (INamedTypeSymbol)attributeContext.TargetSymbol);
+                static (node, _) => node is TypeDeclarationSyntax,
+                static (attributeContext, ct) => (Host: (INamedTypeSymbol)attributeContext.TargetSymbol,
+                    IsPrimary: IsPrimaryDeclaration((INamedTypeSymbol)attributeContext.TargetSymbol, attributeContext.TargetNode, ct)))
+            .Where(static host => host.IsPrimary)
+            .Select(static (host, _) => host.Host)
+            .WithTrackingName(TrackingNames.Hosts);
 
-        // Model and derived-type edits must invalidate generation even when attributes have not changed.
-        context.RegisterSourceOutput(hosts.Collect().Combine(context.CompilationProvider), static (output, input) =>
+        // One shared index per compilation; it is built lazily so projects without comparison classes never scan their types.
+        var index = context.CompilationProvider
+            .Select(static (compilation, _) => new SubtypeIndex(compilation))
+            .WithTrackingName(TrackingNames.Index);
+
+        // Models contain only value-equatable data, so unchanged comparison classes skip the output step.
+        var models = hosts.Combine(index)
+            .Select(static (input, ct) => new Emitter(input.Right, input.Left, ct).Emit())
+            .WithTrackingName(TrackingNames.Models);
+
+        context.RegisterSourceOutput(models, static (output, model) =>
         {
-            var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            foreach (var host in input.Left)
-                if (seen.Add(host)) new Emitter(input.Right, host, output).Emit();
+            if (model.Source is not null) output.AddSource(model.HintName, model.Source);
+        });
+
+        // Diagnostics need real syntax-tree locations (pragma and SuppressMessage suppression, IDE squiggles), which depend on the
+        // compilation. They are reported separately so the source output above stays cached.
+        var diagnostics = models.Select(static (model, _) => model.Diagnostics).Collect()
+            .Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(diagnostics, static (output, input) =>
+        {
+            foreach (var group in input.Left)
+                foreach (var diagnostic in group) output.ReportDiagnostic(diagnostic.ToDiagnostic(input.Right));
         });
     }
 
+    // Several partial declarations may carry the attribute; only the first one produces output.
+    static bool IsPrimaryDeclaration(INamedTypeSymbol host, SyntaxNode target, CancellationToken cancellationToken)
+    {
+        foreach (var attribute in host.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() != AttributeName) continue;
+            var syntax = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken);
+            return syntax is null || syntax.FirstAncestorOrSelf<TypeDeclarationSyntax>() == target;
+        }
+        return true;
+    }
+
+    internal static class TrackingNames
+    {
+        public const string Hosts = nameof(Hosts);
+        public const string Index = nameof(Index);
+        public const string Models = nameof(Models);
+    }
+
+    internal readonly struct EquatableArray<T>(T[] items) : IEquatable<EquatableArray<T>>, IEnumerable<T> where T : IEquatable<T>
+    {
+        readonly T[]? items = items;
+
+        public bool Equals(EquatableArray<T> other) =>
+            (items ?? []).AsSpan().SequenceEqual((other.items ?? []).AsSpan());
+
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var hash = 17;
+            foreach (var item in items ?? []) hash = unchecked(hash * 31 + item.GetHashCode());
+            return hash;
+        }
+
+        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)(items ?? [])).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    internal sealed record DiagnosticData(string Id, EquatableArray<string> Arguments, string? FilePath, TextSpan Span, LinePositionSpan LineSpan)
+    {
+        public Diagnostic ToDiagnostic(Compilation compilation)
+        {
+            Location location = Location.None;
+            if (FilePath is not null)
+            {
+                var tree = compilation.SyntaxTrees.FirstOrDefault(t => t.FilePath == FilePath);
+                location = tree is not null && Span.End <= tree.Length ? Location.Create(tree, Span) : Location.Create(FilePath, Span, LineSpan);
+            }
+            return Diagnostic.Create(Descriptors.First(d => d.Id == Id), location, Arguments.Cast<object>().ToArray());
+        }
+    }
+
+    internal sealed record HostModel(string HintName, string? Source, EquatableArray<DiagnosticData> Diagnostics);
+
+    sealed class SubtypeIndex(Compilation compilation)
+    {
+        readonly Lazy<Dictionary<ITypeSymbol, List<INamedTypeSymbol>>> derived = new(() => Build(compilation));
+
+        public Compilation Compilation { get; } = compilation;
+
+        public IReadOnlyList<INamedTypeSymbol> DerivedFrom(ITypeSymbol type) =>
+            derived.Value.TryGetValue(type, out var list) ? list : [];
+
+        static Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Build(Compilation compilation)
+        {
+            var result = new Dictionary<ITypeSymbol, List<INamedTypeSymbol>>(SymbolEqualityComparer.Default);
+            foreach (var type in AllTypes(compilation.Assembly.GlobalNamespace))
+            {
+                if (type.IsAbstract || HasOpenType(type)) continue;
+                foreach (var related in RelatedTypes(type).Skip(1))
+                {
+                    if (!result.TryGetValue(related, out var list)) result.Add(related, list = []);
+                    list.Add(type);
+                }
+            }
+            return result;
+        }
+    }
     sealed class Configuration
     {
         public readonly HashSet<string> IgnoredProperties = new(StringComparer.Ordinal);
@@ -62,29 +167,31 @@ public sealed class DiffGenerator : IIncrementalGenerator
         public Location? Location;
     }
 
-    sealed class Emitter(Compilation compilation, INamedTypeSymbol host, SourceProductionContext output)
+    sealed class Emitter(SubtypeIndex index, INamedTypeSymbol host, CancellationToken cancellationToken)
     {
+        readonly Compilation compilation = index.Compilation;
+        readonly List<DiagnosticData> diagnostics = [];
         readonly Dictionary<ITypeSymbol, Configuration> configurations = new(SymbolEqualityComparer.Default);
         readonly Dictionary<ITypeSymbol, IMethodSymbol> customMethods = new(SymbolEqualityComparer.Default);
         readonly Dictionary<ITypeSymbol, TypeModel> models = new(SymbolEqualityComparer.Default);
         readonly StringBuilder source = new();
-        List<INamedTypeSymbol>? localTypes;
         bool failed;
+        bool mixedNullability;
 
-        public void Emit()
+        public HostModel Emit()
         {
             if (!host.IsStatic || host.IsFileLocal || host.Arity != 0 || host.ContainingType is not null ||
-                !host.DeclaringSyntaxReferences.All(r => r.GetSyntax(output.CancellationToken) is ClassDeclarationSyntax declaration &&
+                !host.DeclaringSyntaxReferences.All(r => r.GetSyntax(cancellationToken) is ClassDeclarationSyntax declaration &&
                     declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
             {
-                output.ReportDiagnostic(Diagnostic.Create(InvalidHost, host.Locations.FirstOrDefault(), host.Name));
-                return;
+                Report(InvalidHost, host.Locations.FirstOrDefault(), host.Name);
+                return Outcome();
             }
 
             foreach (var attribute in host.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == AttributeName))
             {
                 if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Value is not ITypeSymbol type) continue;
-                var location = attribute.ApplicationSyntaxReference?.GetSyntax(output.CancellationToken).GetLocation() ?? host.Locations.FirstOrDefault();
+                var location = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken).GetLocation() ?? host.Locations.FirstOrDefault();
                 if (!configurations.TryGetValue(type, out var configuration)) configurations.Add(type, configuration = new());
                 configuration.Location ??= location;
                 if (attribute.ConstructorArguments.Length > 1 && !attribute.ConstructorArguments[1].IsNull)
@@ -94,14 +201,14 @@ public sealed class DiffGenerator : IIncrementalGenerator
                             configuration.IgnoredProperties.Add(name);
                             if (!RelatedTypes(type).Any(t => t.GetMembers(name).OfType<IPropertySymbol>()
                                     .Any(p => !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public)))
-                                output.ReportDiagnostic(Diagnostic.Create(UnknownIgnoredProperty, location, Name(type), name));
+                                Report(UnknownIgnoredProperty, location, Name(type), name);
                         }
                 configuration.Atomic |= attribute.NamedArguments.Any(p => p.Key == "TreatAsValue" && p.Value.Value is true);
                 if (attribute.NamedArguments.FirstOrDefault(p => p.Key == "MatchBy").Value.Value is not string matchBy) continue;
                 if (configuration.Key is not null && configuration.Key.Name != matchBy)
                 {
                     failed = true;
-                    output.ReportDiagnostic(Diagnostic.Create(ConflictingMatchBy, location, Name(type), host.Name));
+                    Report(ConflictingMatchBy, location, Name(type), host.Name);
                     continue;
                 }
                 var key = RelatedTypes(type).SelectMany(t => t.GetMembers(matchBy).OfType<IPropertySymbol>())
@@ -109,7 +216,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 if (key is null || key.Type.SpecialType != SpecialType.System_String && FindInterface(key.Type, "System.Collections.Generic.IEnumerable<T>") is not null)
                 {
                     failed = true;
-                    output.ReportDiagnostic(Diagnostic.Create(InvalidMatchBy, location, Name(type), matchBy));
+                    Report(InvalidMatchBy, location, Name(type), matchBy);
                 }
                 else configuration.Key = key;
             }
@@ -119,15 +226,16 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 if (!IsCustomComparison(method))
                 {
                     failed = true;
-                    output.ReportDiagnostic(Diagnostic.Create(InvalidCustomMethod, method.Locations.FirstOrDefault(), method.Name));
+                    Report(InvalidCustomMethod, method.Locations.FirstOrDefault(), method.Name);
                 }
                 else customMethods[method.Parameters[0].Type] = method;
             }
             foreach (var pair in configurations.ToArray()) Visit(pair.Key, pair.Key.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), pair.Value.Location);
-            if (failed) return;
+            if (failed) return Outcome();
 
             Line("// <auto-generated/>");
             Line("#nullable enable");
+            if (mixedNullability) Line("#pragma warning disable CS8620");
             if (!host.ContainingNamespace.IsGlobalNamespace)
                 Line("namespace " + host.ContainingNamespace.ToDisplayString(NamespaceFormat) + ";");
             Line((host.DeclaredAccessibility == Accessibility.Public ? "public" : "internal") + " static partial class " + Escape(host.Name));
@@ -140,7 +248,16 @@ public sealed class DiffGenerator : IIncrementalGenerator
             var fullName = host.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat.WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.None));
             var hash = 2166136261;
             foreach (var c in fullName) hash = unchecked((hash ^ c) * 16777619);
-            output.AddSource($"{fullName}.{hash:x8}.Diff.g.cs", source.ToString());
+            return Outcome($"{fullName}.{hash:x8}.Diff.g.cs", source.ToString());
+        }
+
+        HostModel Outcome(string hintName = "", string? generated = null) =>
+            new(hintName, generated, new(diagnostics.ToArray()));
+
+        void Report(DiagnosticDescriptor descriptor, Location? location, params string[] arguments)
+        {
+            var span = location?.GetLineSpan().Span ?? default;
+            diagnostics.Add(new(descriptor.Id, new(arguments), location?.SourceTree?.FilePath, location?.SourceSpan ?? default, span));
         }
 
         bool IsCustomComparison(IMethodSymbol method)
@@ -161,9 +278,13 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         void Visit(ITypeSymbol original, string via, Location? root)
         {
-            output.CancellationToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             var type = original.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-            if (models.ContainsKey(type)) return;
+            if (models.TryGetValue(type, out var existing))
+            {
+                mixedNullability |= Name(type) != Name(existing.Type);
+                return;
+            }
             if (HasOpenType(type) || type.TypeKind is TypeKind.Error or TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.Dynamic ||
                 type.IsRefLikeType || type is INamedTypeSymbol { IsFileLocal: true } ||
                 type.SpecialType == SpecialType.System_Void || type is IArrayTypeSymbol { Rank: not 1 } ||
@@ -236,7 +357,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     failed = true;
                     var first = candidates[0].ContainingType;
                     var second = candidates.First(p => !SymbolEqualityComparer.Default.Equals(p.ContainingType, first)).ContainingType;
-                    output.ReportDiagnostic(Diagnostic.Create(AmbiguousProperty, root, Name(type), group.Key, Name(first), Name(second)));
+                    Report(AmbiguousProperty, root, Name(type), group.Key, Name(first), Name(second));
                 }
                 else properties.Add(winner);
             }
@@ -245,11 +366,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
             if (!type.IsSealed)
             {
-                localTypes ??= AllTypes(compilation.Assembly.GlobalNamespace).ToList();
-                model.Derived = localTypes.Where(t => !t.IsAbstract && !HasOpenType(t) &&
-                        !SymbolEqualityComparer.Default.Equals(t, type) &&
-                        RelatedTypes(t).Any(b => SymbolEqualityComparer.Default.Equals(b, type)) &&
-                        compilation.IsSymbolAccessibleWithin(t, host))
+                model.Derived = index.DerivedFrom(type).Where(t => compilation.IsSymbolAccessibleWithin(t, host))
                     .OrderByDescending(t => RelatedTypes(t).Count()).ThenBy(Name, StringComparer.Ordinal).ToArray();
                 foreach (var derived in model.Derived) Visit(derived, via, root);
             }
@@ -404,7 +521,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
         void Fail(ITypeSymbol type, string via, Location? root, string reason)
         {
             failed = true;
-            output.ReportDiagnostic(Diagnostic.Create(UnsupportedType, root ?? host.Locations.FirstOrDefault(), Name(type), via, reason));
+            Report(UnsupportedType, root ?? host.Locations.FirstOrDefault(), Name(type), via, reason);
         }
 
         void Line(string line) => source.AppendLine(line);

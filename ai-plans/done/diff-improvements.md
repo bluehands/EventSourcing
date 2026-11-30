@@ -30,3 +30,11 @@ Done: `DifferenceKind { Changed, Added, Removed }`, `Difference.Kind` (defaults 
 ## Measure allocations before optimizing
 
 Done and replaced by `diff-runtime-performance.md`: benchmark project `src/EventSourcing.Diff.Benchmarks`, allocation-free comparisons for unchanged states, and `HasDifferences`.
+
+## Mixed nullable generic usages
+
+Done: the same generic type used with different nullable annotations (Box<string> and Box<string?>, List<Leaf> and List<Leaf?>, ImmutableArray, dictionary values, nested generics, #nullable disable models) is supported. C# cannot overload on nullable annotations, so one CollectDifferences/Diff overload is emitted per type ignoring annotations; the generated body never dereferences annotated values. Call sites that pass the other annotated form raised CS8620 in the generated tree, so the file now carries #pragma warning disable CS8620 when (and only when) such a mix occurs. Box<int> and Box<int?> are distinct types and need no special handling. Covered by Mixed_nullable_* and Nullable_oblivious_models_* in GeneratorTests.
+
+## Dictionary key comparers
+
+Done: keys are matched with the dictionaries' own comparer. When both sides expose a comparer (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, the comparison throws `InvalidOperationException` naming the path, so results never depend on which side is old. `StringComparer.Ordinal` counts as the default string comparer; comparers that aren't exposed are assumed to match. Covered by `DictionaryComparerTests`.

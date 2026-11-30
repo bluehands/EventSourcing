@@ -876,6 +876,95 @@ public class GeneratorTests
             """, OptimizationLevel.Release);
         Assert.Equal(new long[8], deltas);
     }
+    [Fact]
+    public void Mixed_nullable_generic_usages_compile_and_compare_correctly()
+    {
+        var differences = Run("""
+            using EventSourcing.Diff;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+            public record Leaf(string Name);
+            public record Box<T>(T Value);
+            public record Model(
+                Box<string> A, Box<string?> B,
+                List<Leaf> C, List<Leaf?> D,
+                ImmutableArray<string> E, ImmutableArray<string?> F,
+                Dictionary<string, Leaf> G, Dictionary<string, Leaf?> H,
+                Box<Box<string>> I, Box<Box<string?>> J, Box<Box<string>?> K,
+                Box<int> L, Box<int?> M,
+                Box<Leaf> N, Box<Leaf?> O, Box<Leaf>? P);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run() => Comparisons.Diff(
+                    new Model(new("a"), new("b"), [new("c")], [null], ["e"], [null], new() { ["k"] = new("g") }, new() { ["k"] = null },
+                        new(new("i")), new(new("j")), new(new("k")), new(1), new(1), new(new("n")), new(null), null),
+                    new Model(new("A"), new(null), [new("C")], [new("d")], ["E"], ["f"], new() { ["k"] = new("G") }, new() { ["k"] = new("h") },
+                        new(new("I")), new(new(null)), new(null), new(2), new(null), new(null!), new(new("O")), new(new("p"))));
+            }
+            """);
+        Assert.Equal(["A.Value", "B.Value", "C[0].Name", "D[0]", "E", "F", "G[k].Name", "H[k]", "I.Value.Value", "J.Value.Value", "K.Value",
+            "L.Value", "M.Value", "N.Value", "O.Value", "P"], differences.Select(d => d.PropertyPath.ToString()));
+    }
+
+    [Fact]
+    public void Mixed_nullable_generic_usages_across_properties_of_different_models_compile()
+    {
+        Assert.NotEmpty(Run("""
+            using EventSourcing.Diff;
+            using System.Collections.Generic;
+            public record Leaf(string Name);
+            public record Box<T>(T Value);
+            public record One(Box<string?> Value, List<Leaf?> Leaves, Dictionary<string, Box<Leaf?>> Map);
+            public record Two(Box<string> Value, List<Leaf> Leaves, Dictionary<string, Box<Leaf>> Map);
+            public record Model(One One, Two Two, Box<string?>? Opt, Box<string> Req);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run() => Comparisons.Diff(
+                    new Model(new(new("a"), [null], new() { ["k"] = new(null) }), new(new("a"), [new("l")], new() { ["k"] = new(new("m")) }), null, new("r")),
+                    new Model(new(new(null), [new("x")], new() { ["k"] = new(new("n")) }), new(new("b"), [new("y")], new() { ["k"] = new(new("o")) }), new(null), new("s")));
+            }
+            """));
+    }
+
+    [Fact]
+    public void Nullable_oblivious_models_compile_and_compare()
+    {
+        var differences = Run("""
+            using EventSourcing.Diff;
+            using System.Collections.Generic;
+            #nullable disable
+            public record Leaf(string Name);
+            public record Box<T>(T Value);
+            public record Oblivious(Box<string> A, List<Leaf> B, Dictionary<string, Leaf> C);
+            #nullable enable
+            public record Model(Oblivious Oblivious, Box<string> A, Box<string?> B, List<Leaf> C);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run() => Comparisons.Diff(
+                    new Model(new(new("a"), [new("b")], new() { ["k"] = new("c") }), new("a"), new("b"), [new("c")]),
+                    new Model(new(new("A"), [new("B")], new() { ["k"] = new("C") }), new("A"), new(null), [new("C")]));
+            }
+            """);
+        Assert.Equal(["A.Value", "B.Value", "C[0].Name", "Oblivious.A.Value", "Oblivious.B[0].Name", "Oblivious.C[k].Name"],
+            differences.Select(d => d.PropertyPath.ToString()));
+    }
+
+    [Fact]
+    public void Consistently_annotated_models_do_not_suppress_nullable_warnings()
+    {
+        var generated = Generate("""
+            using EventSourcing.Diff;
+            using System.Collections.Generic;
+            public record Box<T>(T Value);
+            public record Model(Box<string?> A, Box<string?> B, List<Box<string?>?> C);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            """).SyntaxTrees.Single(t => t.FilePath.EndsWith(".Diff.g.cs"));
+        Assert.DoesNotContain("#pragma", generated.ToString());
+    }
+
     internal static ImmutableArray<Difference> Run(string source) => (ImmutableArray<Difference>)Invoke(source);
 
     static object Invoke(string source, OptimizationLevel level = OptimizationLevel.Debug) =>
@@ -903,9 +992,9 @@ public class GeneratorTests
         return (CSharpCompilation)output;
     }
 
-    static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(new SourceGenerator.DiffGenerator().AsSourceGenerator());
+    internal static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(new SourceGenerator.DiffGenerator().AsSourceGenerator());
 
-    static CSharpCompilation Compilation(string source)
+    internal static CSharpCompilation Compilation(string source)
     {
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(Difference).Assembly.Location).Distinct(StringComparer.OrdinalIgnoreCase);

@@ -46,17 +46,18 @@ Results are `ImmutableArray<Difference>`. Each difference contains `PropertyPath
 - Ignore lists are checked without building paths.
 - Comparing unchanged states allocates nothing, except keyed lists whose elements are not all reference-identical (they build key lookups).
 
-Measurements are in [the benchmark README](../EventSourcing.Diff.Benchmarks/README.md).
+Measurements are in [the benchmark README](https://github.com/bluehands/EventSourcing/blob/main/src/EventSourcing.Diff.Benchmarks/README.md).
 
 ## Comparison contract
 
 - **Objects:** readable public instance properties, including inherited properties, in ordinal property-name order. Indexers, static properties, and inaccessible getters are excluded. Shared references are skipped, so models must not be mutated in place.
 - **Atomic values:** non-collection value types, strings, `object`, delegates, and framework types (`System.*`/`Microsoft.*` from referenced assemblies that are not `IEnumerable<T>`, e.g. `Uri`, `Version`, `Type`, `Encoding`, `CultureInfo`, `Exception`) use `EqualityComparer<T>.Default`. Structs are not traversed. A property typed as `object` is compared by equality, not by inspecting its runtime model.
 - **Null or runtime-type changes:** one whole-object difference at the current path. A null collection is distinct from an empty collection.
-- **Dictionaries:** types implementing `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` are matched by key. Removed and modified entries follow old enumeration order; additions follow new enumeration order. Key equality/comparers must be consistent between both dictionaries.
+- **Dictionaries:** types implementing `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` are matched by key with the dictionaries' own key comparer, so a case-insensitive dictionary matches case-insensitively. Both sides must use the same comparer: when both expose one (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, the comparison throws `InvalidOperationException` naming the path, because the result would otherwise depend on which side is old. Comparers that aren't exposed (e.g. `ReadOnlyDictionary`, custom implementations) are assumed to match. Removed and modified entries follow old enumeration order; additions follow new enumeration order.
 - **Sets:** types implementing `IReadOnlySet<T>` or `ISet<T>` are compared by membership (`SetEquals`), ignoring order. Differences are reported at the set path as `Removed` (old elements missing from the new set) then `Added`; elements are not traversed.
 - **Enumerables:** types implementing `IEnumerable<T>` are ordered. Atomic-element collections report a whole-collection difference; complex elements are compared by index, with positions past the shorter list reported as `Added`/`Removed`. Insertions/removals can therefore produce positional differences (use key-based matching to avoid this). Enumerables must be finite and safe to enumerate.
 - **Nullable structs and immutable arrays:** `T?` is compared like `T` when both have values (e.g. `ImmutableArray<int>?`); a null transition is one `Changed`. Default and empty immutable arrays are distinct; a default/non-default transition is one whole-array difference.
+- **Nullable annotations:** a generic type used with different reference nullability (e.g. `Box<string>` and `Box<string?>`, `List<Leaf>` and `List<Leaf?>`) shares one generated comparison, since C# can't overload on annotations. Models in `#nullable disable` contexts are supported.
 - **Polymorphism:** accessible, closed, concrete subclasses and interface implementations declared in the consumer assembly are discovered automatically, most-specific first. Concrete base instances are compared normally. Two distinct instances of an unknown runtime subtype throw `NotSupportedException` rather than silently losing changes. Use `TreatAsValue` or a custom comparison for external/open hierarchies.
 - **Graphs:** acyclic immutable models only. Recursive model *definitions* are supported, but comparing distinct cyclic object graphs is not. Getters and custom comparisons can throw; exceptions propagate.
 
@@ -148,7 +149,7 @@ Custom methods own null handling, exclusions below their own path, and their ret
 
 Limitations:
 
-- Dictionary lookups use each dictionary's own comparer; mismatched comparers can give asymmetric results.
+- Dictionaries with different key comparers throw; hidden comparers (custom implementations) must match on both sides.
 - Structs (including record structs) are not traversed; they are compared by equality.
 - Unknown runtime subtypes from other assemblies throw `NotSupportedException`.
 - Set elements are not traversed; keyed collections ignore order.

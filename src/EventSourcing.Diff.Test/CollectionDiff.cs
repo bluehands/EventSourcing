@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 
-namespace EventSourcing.Diff;
+namespace EventSourcing.Diff.Test;
 
 /// <summary>Compares two values and returns the differences found at <paramref name="path"/>.</summary>
-public delegate ImmutableArray<Difference> DiffComparison<in T>(T oldValue, T newValue, PropertyPath? path, DiffSettings? settings);
+delegate ImmutableArray<Difference> DiffComparison<in T>(T oldValue, T newValue, PropertyPath? path, DiffSettings? settings);
 
-/// <summary>Collection operations used by generated comparisons. Collection traversal preserves enumeration order.</summary>
-public static class CollectionDiff
+/// <summary>Test helpers that compare collections with <see cref="DiffCollector"/> and return the differences.</summary>
+static class CollectionDiff
 {
     /// <summary>Compares dictionaries by key; removed and added entries are reported with <see cref="DifferenceKind.Removed"/> and <see cref="DifferenceKind.Added"/>.</summary>
     public static ImmutableArray<Difference> Dictionary<TKey, TValue>(

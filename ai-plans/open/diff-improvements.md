@@ -30,19 +30,11 @@ Acceptance checks:
 - Explicit custom element comparisons are not silently bypassed; define their interaction with unordered matching before implementation.
 - `HasDifferences` stays equivalent to `!Diff(...).IsEmpty`, and unchanged lists stay allocation-free where possible.
 
-## 2. Dictionary key equality
-
-Provide an explicit, consistent matching policy. Current lookups use each dictionary's comparer, so mismatched comparers can produce asymmetric results. Cover case-sensitive versus case-insensitive dictionaries and swapping old/new inputs. Do not silently choose conflicting equality semantics.
-
-## 3. Test coverage for custom comparisons at ignored paths
+## 2. Test coverage for custom comparisons at ignored paths
 
 Generated call sites already skip ignored paths before invoking custom code. Add explicit regression tests for custom comparisons at property, dictionary-value and collection-element paths.
 
-## 4. Mixed nullable generic usages
-
-Add regression tests for models using the same generic type with different nullable annotations (e.g. `Box<string>` and `Box<string?>`, `List<T>` and `List<T?>`). Support them correctly or produce actionable generator diagnostics rather than generated-code compiler errors. Reproduce before classifying as a defect.
-
-## 5. Keyed lists without dictionaries for equal states
+## 3. Keyed lists without dictionaries for equal states
 
 Equal but separately built keyed lists still build two key lookups (~10 KB per call for 50 elements, see `src/EventSourcing.Diff.Benchmarks/README.md`). Possible follow-up: when both sides are lists of the same length, first try matching elements by position (same key at the same index) and fall back to the lookups only when the order or keys differ. Duplicate-key validation must stay defined (document if it is skipped, as for identical lists). Do this only if replay states rebuild keyed lists often.
 

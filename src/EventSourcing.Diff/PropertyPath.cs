@@ -8,6 +8,8 @@ namespace EventSourcing.Diff;
 /// <summary>One step of a <see cref="PropertyPath"/>.</summary>
 public abstract record PathSegment
 {
+    PathSegment() { }
+
     /// <summary>A property access.</summary>
     /// <param name="Name">The property name.</param>
     public sealed record Property(string Name) : PathSegment;

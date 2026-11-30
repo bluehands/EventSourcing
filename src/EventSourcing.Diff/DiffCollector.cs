@@ -241,16 +241,25 @@ public sealed class DiffCollector
         return false;
     }
 
-    /// <summary>Compares dictionaries by key at the current path; removed and added entries are reported as such.</summary>
+    /// <summary>
+    /// Compares dictionaries by key at the current path; removed and added entries are reported as such.
+    /// Throws <see cref="InvalidOperationException"/> when both dictionaries expose different key comparers.
+    /// </summary>
     public void Dictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue>? oldValue, IReadOnlyDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        foreach (var pair in oldValue!)
+        CheckKeyComparers(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue));
+        DictionaryEntries(oldValue!, newValue!, walk);
+    }
+
+    void DictionaryEntries<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> oldValue, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
+    {
+        foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue!, walk);
+            DictionaryOld(pair.Key, pair.Value, newValue, walk);
         }
-        foreach (var pair in newValue!)
+        foreach (var pair in newValue)
         {
             if (Stopped) return;
             DictionaryNew(pair.Key, pair.Value, oldValue);
@@ -259,21 +268,23 @@ public sealed class DiffCollector
 
     /// <summary>Compares dictionaries by key, like the <see cref="IReadOnlyDictionary{TKey, TValue}"/> overload.</summary>
     public void Dictionary<TKey, TValue>(IDictionary<TKey, TValue>? oldValue, IDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
-        => Dictionary(
-            oldValue is null ? null : new ReadOnlyDictionaryAdapter<TKey, TValue>(oldValue),
-            newValue is null ? null : new ReadOnlyDictionaryAdapter<TKey, TValue>(newValue),
-            walk);
+    {
+        if (Precheck(oldValue, newValue)) return;
+        CheckKeyComparers(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue));
+        DictionaryEntries(new ReadOnlyDictionaryAdapter<TKey, TValue>(oldValue!), new ReadOnlyDictionaryAdapter<TKey, TValue>(newValue!), walk);
+    }
 
     /// <summary>Allocation-free overload for <see cref="ImmutableDictionary{TKey, TValue}"/>; call it with the exact static type.</summary>
     public void Dictionary<TKey, TValue>(ImmutableDictionary<TKey, TValue>? oldValue, ImmutableDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        foreach (var pair in oldValue!)
+        CheckKeyComparers(oldValue!.KeyComparer, newValue!.KeyComparer);
+        foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue!, walk);
+            DictionaryOld(pair.Key, pair.Value, newValue, walk);
         }
-        foreach (var pair in newValue!)
+        foreach (var pair in newValue)
         {
             if (Stopped) return;
             DictionaryNew(pair.Key, pair.Value, oldValue);
@@ -284,16 +295,37 @@ public sealed class DiffCollector
     public void Dictionary<TKey, TValue>(Dictionary<TKey, TValue>? oldValue, Dictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        foreach (var pair in oldValue!)
+        CheckKeyComparers(oldValue!.Comparer, newValue!.Comparer);
+        foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue!, walk);
+            DictionaryOld(pair.Key, pair.Value, newValue, walk);
         }
-        foreach (var pair in newValue!)
+        foreach (var pair in newValue)
         {
             if (Stopped) return;
             DictionaryNew(pair.Key, pair.Value, oldValue);
         }
+    }
+
+    static IEqualityComparer<TKey>? KeyComparer<TKey, TValue>(object? dictionary) where TKey : notnull => dictionary switch
+    {
+        Dictionary<TKey, TValue> d => d.Comparer,
+        ImmutableDictionary<TKey, TValue> d => d.KeyComparer,
+        System.Collections.Concurrent.ConcurrentDictionary<TKey, TValue> d => d.Comparer,
+        System.Collections.Frozen.FrozenDictionary<TKey, TValue> d => d.Comparer,
+        _ => null
+    };
+
+    // Keys are matched with the dictionaries' own comparers; with different comparers the result would depend on the comparison direction.
+    void CheckKeyComparers<TKey>(IEqualityComparer<TKey>? oldComparer, IEqualityComparer<TKey>? newComparer)
+    {
+        if (oldComparer is null || newComparer is null || Normalize(oldComparer).Equals(Normalize(newComparer))) return;
+        throw new InvalidOperationException(
+            $"The dictionaries at '{Path}' use different key comparers ({oldComparer.GetType().Name} and {newComparer.GetType().Name}). Use the same key comparer on both sides.");
+
+        static object Normalize(IEqualityComparer<TKey> comparer) =>
+            typeof(TKey) == typeof(string) && ReferenceEquals(comparer, StringComparer.Ordinal) ? EqualityComparer<string>.Default : comparer;
     }
 
     void DictionaryOld<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull

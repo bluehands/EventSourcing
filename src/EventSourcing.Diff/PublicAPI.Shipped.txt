@@ -1,0 +1,126 @@
+#nullable enable
+abstract EventSourcing.Diff.PathSegment.<Clone>$() -> EventSourcing.Diff.PathSegment!
+EventSourcing.Diff.DiffAttribute
+EventSourcing.Diff.DiffAttribute.DiffAttribute(System.Type! typeToDiff, params string![]! propertiesToIgnore) -> void
+EventSourcing.Diff.DiffAttribute.MatchBy.get -> string?
+EventSourcing.Diff.DiffAttribute.MatchBy.set -> void
+EventSourcing.Diff.DiffAttribute.PropertiesToIgnore.get -> string![]!
+EventSourcing.Diff.DiffAttribute.TreatAsValue.get -> bool
+EventSourcing.Diff.DiffAttribute.TreatAsValue.set -> void
+EventSourcing.Diff.DiffAttribute.TypeToDiff.get -> System.Type!
+EventSourcing.Diff.DiffCollector
+EventSourcing.Diff.DiffCollector.Added(object? value) -> void
+EventSourcing.Diff.DiffCollector.AddRange(System.Collections.Immutable.ImmutableArray<EventSourcing.Diff.Difference!> differences) -> void
+EventSourcing.Diff.DiffCollector.Array<T>(System.Collections.Immutable.ImmutableArray<T> oldValue, System.Collections.Immutable.ImmutableArray<T> newValue, EventSourcing.Diff.DiffWalk<T>! walk, bool atomicElements) -> void
+EventSourcing.Diff.DiffCollector.Array<T>(T[]? oldValue, T[]? newValue, EventSourcing.Diff.DiffWalk<T>! walk, bool atomicElements) -> void
+EventSourcing.Diff.DiffCollector.Changed(object? oldValue, object? newValue) -> void
+EventSourcing.Diff.DiffCollector.Changed<T>(string! property, T oldValue, T newValue) -> void
+EventSourcing.Diff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue>? oldValue, System.Collections.Generic.Dictionary<TKey, TValue>? newValue, EventSourcing.Diff.DiffWalk<TValue>! walk) -> void
+EventSourcing.Diff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.IDictionary<TKey, TValue>? oldValue, System.Collections.Generic.IDictionary<TKey, TValue>? newValue, EventSourcing.Diff.DiffWalk<TValue>! walk) -> void
+EventSourcing.Diff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? oldValue, System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? newValue, EventSourcing.Diff.DiffWalk<TValue>! walk) -> void
+EventSourcing.Diff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Immutable.ImmutableDictionary<TKey, TValue>? oldValue, System.Collections.Immutable.ImmutableDictionary<TKey, TValue>? newValue, EventSourcing.Diff.DiffWalk<TValue>! walk) -> void
+EventSourcing.Diff.DiffCollector.Enter(string! property) -> bool
+EventSourcing.Diff.DiffCollector.EnterIndex(int index) -> bool
+EventSourcing.Diff.DiffCollector.EnterKey(object! key) -> bool
+EventSourcing.Diff.DiffCollector.Enumerable<T>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue, EventSourcing.Diff.DiffWalk<T>! walk, bool atomicElements) -> void
+EventSourcing.Diff.DiffCollector.Exit() -> void
+EventSourcing.Diff.DiffCollector.Keyed<T, TKey>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue, System.Func<T, TKey>! key, EventSourcing.Diff.DiffWalk<T>! walk) -> void
+EventSourcing.Diff.DiffCollector.List<T>(System.Collections.Generic.IReadOnlyList<T>? oldValue, System.Collections.Generic.IReadOnlyList<T>? newValue, EventSourcing.Diff.DiffWalk<T>! walk, bool atomicElements) -> void
+EventSourcing.Diff.DiffCollector.Path.get -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.DiffCollector.Removed(object? value) -> void
+EventSourcing.Diff.DiffCollector.Set<T>(System.Collections.Generic.IReadOnlySet<T>? oldValue, System.Collections.Generic.IReadOnlySet<T>? newValue) -> void
+EventSourcing.Diff.DiffCollector.Set<T>(System.Collections.Generic.ISet<T>? oldValue, System.Collections.Generic.ISet<T>? newValue) -> void
+EventSourcing.Diff.DiffCollector.Settings.get -> EventSourcing.Diff.DiffSettings?
+EventSourcing.Diff.DiffCollector.Stopped.get -> bool
+EventSourcing.Diff.Difference
+EventSourcing.Diff.Difference.<Clone>$() -> EventSourcing.Diff.Difference!
+EventSourcing.Diff.Difference.Deconstruct(out EventSourcing.Diff.PropertyPath! PropertyPath, out object? OldValue, out object? NewValue, out EventSourcing.Diff.DifferenceKind Kind) -> void
+EventSourcing.Diff.Difference.Difference(EventSourcing.Diff.PropertyPath! PropertyPath, object? OldValue, object? NewValue, EventSourcing.Diff.DifferenceKind Kind = EventSourcing.Diff.DifferenceKind.Changed) -> void
+EventSourcing.Diff.Difference.Equals(EventSourcing.Diff.Difference? other) -> bool
+EventSourcing.Diff.Difference.Kind.get -> EventSourcing.Diff.DifferenceKind
+EventSourcing.Diff.Difference.Kind.init -> void
+EventSourcing.Diff.Difference.NewValue.get -> object?
+EventSourcing.Diff.Difference.NewValue.init -> void
+EventSourcing.Diff.Difference.OldValue.get -> object?
+EventSourcing.Diff.Difference.OldValue.init -> void
+EventSourcing.Diff.Difference.PropertyPath.get -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.Difference.PropertyPath.init -> void
+EventSourcing.Diff.DifferenceKind
+EventSourcing.Diff.DifferenceKind.Added = 1 -> EventSourcing.Diff.DifferenceKind
+EventSourcing.Diff.DifferenceKind.Changed = 0 -> EventSourcing.Diff.DifferenceKind
+EventSourcing.Diff.DifferenceKind.Removed = 2 -> EventSourcing.Diff.DifferenceKind
+EventSourcing.Diff.DiffSettings
+EventSourcing.Diff.DiffSettings.DiffSettings(System.Collections.Generic.IEnumerable<EventSourcing.Diff.PropertyPath!>? pathsToIgnore = null) -> void
+EventSourcing.Diff.DiffSettings.PathsToIgnore.get -> System.Collections.Immutable.ImmutableHashSet<EventSourcing.Diff.PropertyPath!>!
+EventSourcing.Diff.DiffWalk<T>
+EventSourcing.Diff.PathSegment
+EventSourcing.Diff.PathSegment.Index
+EventSourcing.Diff.PathSegment.Index.Deconstruct(out int Value) -> void
+EventSourcing.Diff.PathSegment.Index.Equals(EventSourcing.Diff.PathSegment.Index? other) -> bool
+EventSourcing.Diff.PathSegment.Index.Index(int Value) -> void
+EventSourcing.Diff.PathSegment.Index.Value.get -> int
+EventSourcing.Diff.PathSegment.Index.Value.init -> void
+EventSourcing.Diff.PathSegment.Key
+EventSourcing.Diff.PathSegment.Key.Deconstruct(out object! Value) -> void
+EventSourcing.Diff.PathSegment.Key.Equals(EventSourcing.Diff.PathSegment.Key? other) -> bool
+EventSourcing.Diff.PathSegment.Key.Key(object! Value) -> void
+EventSourcing.Diff.PathSegment.Key.Value.get -> object!
+EventSourcing.Diff.PathSegment.Key.Value.init -> void
+EventSourcing.Diff.PathSegment.PathSegment(EventSourcing.Diff.PathSegment! original) -> void
+EventSourcing.Diff.PathSegment.Property
+EventSourcing.Diff.PathSegment.Property.Deconstruct(out string! Name) -> void
+EventSourcing.Diff.PathSegment.Property.Equals(EventSourcing.Diff.PathSegment.Property? other) -> bool
+EventSourcing.Diff.PathSegment.Property.Name.get -> string!
+EventSourcing.Diff.PathSegment.Property.Name.init -> void
+EventSourcing.Diff.PathSegment.Property.Property(string! Name) -> void
+EventSourcing.Diff.PropertyPath
+EventSourcing.Diff.PropertyPath.Equals(EventSourcing.Diff.PropertyPath? other) -> bool
+EventSourcing.Diff.PropertyPath.Pop() -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.PropertyPath.Push(string! propertyName) -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.PropertyPath.PushIndex(int index) -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.PropertyPath.PushKey(object! key) -> EventSourcing.Diff.PropertyPath!
+EventSourcing.Diff.PropertyPath.Segments.get -> System.Collections.Immutable.ImmutableArray<EventSourcing.Diff.PathSegment!>
+override EventSourcing.Diff.Difference.Equals(object? obj) -> bool
+override EventSourcing.Diff.Difference.GetHashCode() -> int
+override EventSourcing.Diff.Difference.ToString() -> string!
+override EventSourcing.Diff.PathSegment.Equals(object? obj) -> bool
+override EventSourcing.Diff.PathSegment.GetHashCode() -> int
+override EventSourcing.Diff.PathSegment.Index.<Clone>$() -> EventSourcing.Diff.PathSegment.Index!
+override EventSourcing.Diff.PathSegment.Index.Equals(object? obj) -> bool
+override EventSourcing.Diff.PathSegment.Index.GetHashCode() -> int
+override EventSourcing.Diff.PathSegment.Index.ToString() -> string!
+override EventSourcing.Diff.PathSegment.Key.<Clone>$() -> EventSourcing.Diff.PathSegment.Key!
+override EventSourcing.Diff.PathSegment.Key.Equals(object? obj) -> bool
+override EventSourcing.Diff.PathSegment.Key.GetHashCode() -> int
+override EventSourcing.Diff.PathSegment.Key.ToString() -> string!
+override EventSourcing.Diff.PathSegment.Property.<Clone>$() -> EventSourcing.Diff.PathSegment.Property!
+override EventSourcing.Diff.PathSegment.Property.Equals(object? obj) -> bool
+override EventSourcing.Diff.PathSegment.Property.GetHashCode() -> int
+override EventSourcing.Diff.PathSegment.Property.ToString() -> string!
+override EventSourcing.Diff.PathSegment.ToString() -> string!
+override EventSourcing.Diff.PropertyPath.Equals(object? obj) -> bool
+override EventSourcing.Diff.PropertyPath.GetHashCode() -> int
+override EventSourcing.Diff.PropertyPath.ToString() -> string!
+override sealed EventSourcing.Diff.PathSegment.Index.Equals(EventSourcing.Diff.PathSegment? other) -> bool
+override sealed EventSourcing.Diff.PathSegment.Key.Equals(EventSourcing.Diff.PathSegment? other) -> bool
+override sealed EventSourcing.Diff.PathSegment.Property.Equals(EventSourcing.Diff.PathSegment? other) -> bool
+static EventSourcing.Diff.DiffCollector.Collect<T>(T oldValue, T newValue, EventSourcing.Diff.PropertyPath? path, EventSourcing.Diff.DiffSettings? settings, EventSourcing.Diff.DiffWalk<T>! walk) -> System.Collections.Immutable.ImmutableArray<EventSourcing.Diff.Difference!>
+static EventSourcing.Diff.DiffCollector.HasDifferences<T>(T oldValue, T newValue, EventSourcing.Diff.PropertyPath? path, EventSourcing.Diff.DiffSettings? settings, EventSourcing.Diff.DiffWalk<T>! walk) -> bool
+static EventSourcing.Diff.Difference.Added(EventSourcing.Diff.PropertyPath! path, object? value) -> EventSourcing.Diff.Difference!
+static EventSourcing.Diff.Difference.Changed(EventSourcing.Diff.PropertyPath! path, object? oldValue, object? newValue) -> EventSourcing.Diff.Difference!
+static EventSourcing.Diff.Difference.operator !=(EventSourcing.Diff.Difference? left, EventSourcing.Diff.Difference? right) -> bool
+static EventSourcing.Diff.Difference.operator ==(EventSourcing.Diff.Difference? left, EventSourcing.Diff.Difference? right) -> bool
+static EventSourcing.Diff.Difference.Removed(EventSourcing.Diff.PropertyPath! path, object? value) -> EventSourcing.Diff.Difference!
+static EventSourcing.Diff.PathSegment.Index.operator !=(EventSourcing.Diff.PathSegment.Index? left, EventSourcing.Diff.PathSegment.Index? right) -> bool
+static EventSourcing.Diff.PathSegment.Index.operator ==(EventSourcing.Diff.PathSegment.Index? left, EventSourcing.Diff.PathSegment.Index? right) -> bool
+static EventSourcing.Diff.PathSegment.Key.operator !=(EventSourcing.Diff.PathSegment.Key? left, EventSourcing.Diff.PathSegment.Key? right) -> bool
+static EventSourcing.Diff.PathSegment.Key.operator ==(EventSourcing.Diff.PathSegment.Key? left, EventSourcing.Diff.PathSegment.Key? right) -> bool
+static EventSourcing.Diff.PathSegment.operator !=(EventSourcing.Diff.PathSegment? left, EventSourcing.Diff.PathSegment? right) -> bool
+static EventSourcing.Diff.PathSegment.operator ==(EventSourcing.Diff.PathSegment? left, EventSourcing.Diff.PathSegment? right) -> bool
+static EventSourcing.Diff.PathSegment.Property.operator !=(EventSourcing.Diff.PathSegment.Property? left, EventSourcing.Diff.PathSegment.Property? right) -> bool
+static EventSourcing.Diff.PathSegment.Property.operator ==(EventSourcing.Diff.PathSegment.Property? left, EventSourcing.Diff.PathSegment.Property? right) -> bool
+static EventSourcing.Diff.PropertyPath.Empty.get -> EventSourcing.Diff.PropertyPath!
+virtual EventSourcing.Diff.DiffWalk<T>.Invoke(T oldValue, T newValue, EventSourcing.Diff.DiffCollector! collector) -> void
+virtual EventSourcing.Diff.PathSegment.EqualityContract.get -> System.Type!
+virtual EventSourcing.Diff.PathSegment.Equals(EventSourcing.Diff.PathSegment? other) -> bool
+virtual EventSourcing.Diff.PathSegment.PrintMembers(System.Text.StringBuilder! builder) -> bool

@@ -3,7 +3,7 @@
 Status: Steps 1–7 done. Scope: `src/EventSourcing.Diff`, `src/EventSourcing.Diff.SourceGenerator`, `src/EventSourcing.Diff.Test`.
 Nothing is published yet, so public API changes are allowed. Versioning and `AnalyzerReleases.Shipped.md` are out of scope.
 
-Generator performance is planned separately in `../open/diff-generator-performance.md`.
+Generator performance is planned separately in `diff-generator-performance.md`.
 
 ## Findings that motivate this plan
 
