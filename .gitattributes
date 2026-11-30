@@ -1,0 +1,2 @@
+# Verify requires LF in snapshot files, regardless of core.autocrlf
+*.verified.* text eol=lf
