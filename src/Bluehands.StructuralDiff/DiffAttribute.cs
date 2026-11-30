@@ -1,4 +1,4 @@
-namespace EventSourcing.Diff;
+namespace Bluehands.StructuralDiff;
 
 /// <summary>
 /// Generates <c>Diff</c> overloads for <paramref name="typeToDiff"/> and all types reachable from it in the annotated

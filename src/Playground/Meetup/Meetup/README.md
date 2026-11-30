@@ -140,7 +140,7 @@ subscription {
 
 ### Track what actually changed with the Diff package
 
-`TalkDiff.cs` declares `[Diff(typeof(Talk))]` and `[Diff(typeof(Attendee), MatchBy = nameof(Attendee.Name))]` for the [EventSourcing.Diff](../../../EventSourcing.Diff/README.md) package. `TalkHistory` compares the talk before and after every talk event and keeps the differences per talk. The event states the intent, the diff shows what actually changed in the read model. The history is kept in memory and is rebuilt (diffs recomputed) on every replay.
+`TalkDiff.cs` declares `[Diff(typeof(Talk))]` and `[Diff(typeof(Attendee), MatchBy = nameof(Attendee.Name))]` for the [Bluehands.StructuralDiff](../../../Bluehands.StructuralDiff/README.md) package. `TalkHistory` compares the talk before and after every talk event and keeps the differences per talk. The event states the intent, the diff shows what actually changed in the read model. The history is kept in memory and is rebuilt (diffs recomputed) on every replay. Diffs never throw because of data: `TalkHistory` passes `DiffSettings` with an `OnFallback` callback that logs a warning whenever a comparison had to fall back, so a bad event cannot break the live stream or a replay.
 
 Walkthrough: create a talk with `maxAttendees: 2`, register Alex, Bea and Chris (Chris lands on the wait list), cancel Alex, then update the talk:
 ```gql

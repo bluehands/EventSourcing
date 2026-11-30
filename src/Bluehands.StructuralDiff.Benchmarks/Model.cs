@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 
-namespace EventSourcing.Diff.Benchmarks;
+namespace Bluehands.StructuralDiff.Benchmarks;
 
 public enum Status { New, Active, Suspended, Closed }
 

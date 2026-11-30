@@ -5,14 +5,18 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <PackageId>Bluehands.EventSourcing.Diff</PackageId>
+    <Version>1.0.0$([System.String]::Copy('$(VersionSuffixLocal)').Trim())</Version>
+    <PackageVersion>$(Version)</PackageVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <PackageId>Bluehands.StructuralDiff</PackageId>
     <PackageDescription>Source-generated structural comparisons with typed property paths for immutable .NET models. No event store dependency.</PackageDescription>
-    <PackageTags>Diff,SourceGenerator,Immutable,EventSourcing</PackageTags>
+    <PackageTags>Diff,StructuralDiff,Comparison,SourceGenerator,Immutable,Records</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\EventSourcing.Diff.SourceGenerator\EventSourcing.Diff.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
-    <None Include="..\EventSourcing.Diff.SourceGenerator\bin\$(Configuration)\netstandard2.0\EventSourcing.Diff.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <ProjectReference Include="..\Bluehands.StructuralDiff.SourceGenerator\Bluehands.StructuralDiff.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\Bluehands.StructuralDiff.SourceGenerator\bin\$(Configuration)\netstandard2.0\Bluehands.StructuralDiff.SourceGenerator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup>

@@ -1,4 +1,4 @@
-# Bluehands.EventSourcing.Diff
+# Bluehands.StructuralDiff
 
 Source-generated structural comparisons for immutable .NET models. The package contains its runtime and source generator; it does not depend on the event store, command layer, or a persistence provider.
 
@@ -6,10 +6,10 @@ Requires .NET 10. Generated code requires C# 12 or later. The generator targets 
 
 ## Usage
 
-Reference `Bluehands.EventSourcing.Diff`, then declare a top-level, non-generic static partial class:
+Reference `Bluehands.StructuralDiff`, then declare a top-level, non-generic static partial class:
 
 ```csharp
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 
 public record Address(string City);
 public record Customer(string Name, Address Address, int Version);
@@ -35,7 +35,7 @@ Results are `ImmutableArray<Difference>`. Each difference contains `PropertyPath
 
 ## HasDifferences
 
-`HasDifferences(oldValue, newValue, settings)` returns whether any difference exists and stops at the first one, without building a result list. The contract is `HasDifferences(a, b, s) == !Diff(a, b, null, s).IsEmpty`. The one exception: because it stops early, it may not reach invalid keyed data (duplicate or null keys) further on, and identical keyed lists skip key validation (see below).
+`HasDifferences(oldValue, newValue, settings)` returns whether any difference exists and stops at the first one, without building a result list. The contract is exact: `HasDifferences(a, b, s) == !Diff(a, b, null, s).IsEmpty`, also for data that needs a fallback (see [Fallbacks](#fallbacks)). Because it stops early, it may report fewer fallbacks to `OnFallback` than `Diff` does.
 
 `Diff` and `HasDifferences` are generated as extension methods (`old.Diff(new)`, `old.HasDifferences(new)`) only for types named in a `[Diff(typeof(T))]` attribute. Overloads generated for types reached only through properties (e.g. `string`, collections) are plain static methods, so they don't appear on common types. `CustomerComparisons.Diff(a, b)` keeps working. `DiffCollector` and `DiffWalk` are public only because generated code uses them; don't call them directly.
 
@@ -46,24 +46,48 @@ Results are `ImmutableArray<Difference>`. Each difference contains `PropertyPath
 - Ignore lists are checked without building paths.
 - Comparing unchanged states allocates nothing, except keyed lists whose elements are not all reference-identical (they build key lookups).
 
-Measurements are in [the benchmark README](https://github.com/bluehands/EventSourcing/blob/main/src/EventSourcing.Diff.Benchmarks/README.md).
+Measurements are in [the benchmark README](https://github.com/bluehands/EventSourcing/blob/main/src/Bluehands.StructuralDiff.Benchmarks/README.md).
 
 ## Comparison contract
 
 - **Objects:** readable public instance properties, including inherited properties, in ordinal property-name order. Indexers, static properties, and inaccessible getters are excluded. Shared references are skipped, so models must not be mutated in place.
 - **Atomic values:** non-collection value types, strings, `object`, delegates, and framework types (`System.*`/`Microsoft.*` from referenced assemblies that are not `IEnumerable<T>`, e.g. `Uri`, `Version`, `Type`, `Encoding`, `CultureInfo`, `Exception`) use `EqualityComparer<T>.Default`. Structs are not traversed. A property typed as `object` is compared by equality, not by inspecting its runtime model.
 - **Null or runtime-type changes:** one whole-object difference at the current path. A null collection is distinct from an empty collection.
-- **Dictionaries:** types implementing `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` are matched by key with the dictionaries' own key comparer, so a case-insensitive dictionary matches case-insensitively. Both sides must use the same comparer: when both expose one (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, the comparison throws `InvalidOperationException` naming the path, because the result would otherwise depend on which side is old. Comparers that aren't exposed (e.g. `ReadOnlyDictionary`, custom implementations) are assumed to match. Removed and modified entries follow old enumeration order; additions follow new enumeration order.
+- **Dictionaries:** types implementing `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` are matched by key with the dictionaries' own key comparer, so a case-insensitive dictionary matches case-insensitively. When both sides expose a comparer (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, a `KeyComparerMismatch` fallback is reported and keys are matched with the new dictionary's comparer, because the diff describes the transition to the new state. If several old keys collapse onto one new key under that comparer, each old entry is compared with that new entry at its own old-key path. Only when both sides expose a comparer is a mismatch detected. Comparers that aren't exposed (e.g. `ReadOnlyDictionary`, custom implementations) are assumed to match. Removed and modified entries follow old enumeration order; additions follow new enumeration order.
 - **Sets:** types implementing `IReadOnlySet<T>` or `ISet<T>` are compared by membership (`SetEquals`), ignoring order. Differences are reported at the set path as `Removed` (old elements missing from the new set) then `Added`; elements are not traversed.
 - **Enumerables:** types implementing `IEnumerable<T>` are ordered. Atomic-element collections report a whole-collection difference; complex elements are compared by index, with positions past the shorter list reported as `Added`/`Removed`. Insertions/removals can therefore produce positional differences (use key-based matching to avoid this). Enumerables must be finite and safe to enumerate.
 - **Nullable structs and immutable arrays:** `T?` is compared like `T` when both have values (e.g. `ImmutableArray<int>?`); a null transition is one `Changed`. Default and empty immutable arrays are distinct; a default/non-default transition is one whole-array difference.
 - **Nullable annotations:** a generic type used with different reference nullability (e.g. `Box<string>` and `Box<string?>`, `List<Leaf>` and `List<Leaf?>`) shares one generated comparison, since C# can't overload on annotations. Models in `#nullable disable` contexts are supported.
-- **Polymorphism:** accessible, closed, concrete subclasses and interface implementations declared in the consumer assembly are discovered automatically, most-specific first. Concrete base instances are compared normally. Two distinct instances of an unknown runtime subtype throw `NotSupportedException` rather than silently losing changes. Use `TreatAsValue` or a custom comparison for external/open hierarchies.
+- **Polymorphism:** accessible, closed, concrete subclasses and interface implementations declared in the consumer assembly are discovered automatically, most-specific first. Concrete base instances are compared normally. Two distinct instances of an unknown runtime subtype report an `UnknownSubtype` fallback and are compared with `Equals` (one `Changed` at their path if not equal), so changes are not silently lost. Use a declaration in the subtype's assembly, `TreatAsValue` or a custom comparison for external/open hierarchies to compare them structurally or deliberately.
 - **Graphs:** acyclic immutable models only. Recursive model *definitions* are supported, but comparing distinct cyclic object graphs is not. Getters and custom comparisons can throw; exceptions propagate.
 
 Results hold references to the original values, not serialized snapshots; the result is not an executable patch format. Values can contain secrets: filter or format them before logging.
 
 `Difference.Kind` is `Added` or `Removed` for membership: dictionary entries, list positions past the shorter list, set elements, and keyed elements (`OldValue` or `NewValue` is `null` respectively, so null-valued entries stay distinguishable). Everything else is `Changed`, including null transitions, runtime-type changes, and whole-collection differences.
+
+## Fallbacks
+
+Diffs don't throw because of the data they compare (only for API misuse, such as null arguments, or exceptions from your own getters, custom comparisons and callbacks). Where data can't be compared the usual way, the comparison takes a defined fallback and still returns a result:
+
+| Reason | Cause | Fallback |
+|---|---|---|
+| `DuplicateKey` | Keyed list contains a key twice | Positional comparison of the list |
+| `NullKey` | Keyed list element has a null key | Positional comparison of the list |
+| `NullElement` | Keyed list contains a null element | Positional comparison of the list |
+| `KeyComparerMismatch` | Dictionaries expose different key comparers | Keys matched with the new dictionary's comparer |
+| `UnknownSubtype` | Two distinct instances of a runtime type unknown to the generator | `Equals`; `Changed` if not equal |
+
+Fallbacks are silent unless you set `DiffSettings.OnFallback`. It is called synchronously with a `DiffFallback` (`Path`, `Reason`, `Message`), once per affected collection or value and call; the path is only built when a fallback occurs. Exceptions thrown by the callback propagate. Callbacks must be thread-safe if the settings are shared between threads.
+
+```csharp
+var settings = new DiffSettings
+{
+    OnFallback = f => logger.LogWarning("Diff fallback {Reason} at {Path}: {Message}", f.Reason, f.Path, f.Message)
+};
+var differences = before.Diff(after, settings: settings);
+```
+
+This matters for reactive pipelines and event replay: a single malformed state (a duplicate key in a projection, a subtype from another assembly) degrades one comparison and is logged instead of faulting the observable or aborting the replay.
 
 ## Ignore properties and paths
 
@@ -109,7 +133,8 @@ public static partial class OrderComparisons;
 - `MatchBy` names a readable public instance property (not a collection) and is configured per element type. It applies to subclasses and implementations, so a key on a base interface works for polymorphic lists. Different `MatchBy` values for one type in a comparison class are an error.
 - Applies to lists, arrays, immutable arrays, and sets of that element type, and takes precedence over set membership. Order is ignored.
 - Matched elements are compared recursively with paths like `Lines[42].Quantity`; unmatched ones are `Removed`/`Added` at `Lines[42]`. Ignored paths apply to keyed entries too.
-- Duplicate keys, null keys, and null elements throw `InvalidOperationException` naming the collection path. Validation only runs when the lists are not element-for-element reference-identical; identical lists return early without validation.
+- Duplicate keys, null keys, and null elements (on either side) don't throw: one fallback (`DuplicateKey`, `NullKey` or `NullElement`) is reported at the collection path and the collection is compared by position, like a list without `MatchBy`. Validation only runs when the lists are not element-for-element reference-identical; identical lists return early without a fallback.
+
 ## Custom comparisons
 
 Supply a static `Diff` overload in the comparison class (any partial declaration). Its first two parameter types must match, followed by `PropertyPath?` and `DiffSettings?`, returning `ImmutableArray<Difference>`:
@@ -139,27 +164,27 @@ Custom methods own null handling, exclusions below their own path, and their ret
 
 | Diagnostic | Meaning |
 |---|---|
-| `ESDIFF001` | Comparison class must be a non-file-local, top-level, non-generic static partial class |
-| `ESDIFF002` | Unsupported model (reported at the `[Diff]` attribute with the property path): inaccessible/file-local/open type, ref struct, multidimensional array, pointer, or dynamic |
-| `ESDIFF003` | Invalid custom comparison signature |
-| `ESDIFF004` | Ambiguous property inherited from several interfaces; ignore it or provide a custom comparison |
-| `ESDIFF005` | Warning: an ignored property name matches no property of the type |
-| `ESDIFF006` | Invalid `MatchBy` property (missing, not readable/public/instance, indexer, or a collection) |
-| `ESDIFF007` | Conflicting `MatchBy` values for the same type |
+| `SDIFF001` | Comparison class must be a non-file-local, top-level, non-generic static partial class |
+| `SDIFF002` | Unsupported model (reported at the `[Diff]` attribute with the property path): inaccessible/file-local/open type, ref struct, multidimensional array, pointer, or dynamic |
+| `SDIFF003` | Invalid custom comparison signature |
+| `SDIFF004` | Ambiguous property inherited from several interfaces; ignore it or provide a custom comparison |
+| `SDIFF005` | Warning: an ignored property name matches no property of the type |
+| `SDIFF006` | Invalid `MatchBy` property (missing, not readable/public/instance, indexer, or a collection) |
+| `SDIFF007` | Conflicting `MatchBy` values for the same type |
 
 Limitations:
 
-- Dictionaries with different key comparers throw; hidden comparers (custom implementations) must match on both sides.
+- Dictionaries with different key comparers are matched with the new dictionary's comparer; hidden comparers (custom implementations) must match on both sides.
 - Structs (including record structs) are not traversed; they are compared by equality.
-- Unknown runtime subtypes from other assemblies throw `NotSupportedException`.
+- Unknown runtime subtypes from other assemblies are compared with `Equals` only.
 - Set elements are not traversed; keyed collections ignore order.
 - Glob patterns, cycle detection, patch generation, and automatic serialization/redaction are not included.
 ## Development checks
 
 ```powershell
-dotnet test --project src/EventSourcing.Diff.Test/EventSourcing.Diff.Test.csproj --configuration Release
-dotnet pack src/EventSourcing.Diff/EventSourcing.Diff.csproj --configuration Release --output artifacts/diff-package
-./src/EventSourcing.Diff.Test/Test-Package.ps1 -PackageDirectory ./artifacts/diff-package -WorkingDirectory "$env:TEMP/diff-package-smoke"
+dotnet test --project src/Bluehands.StructuralDiff.Test/Bluehands.StructuralDiff.Test.csproj --configuration Release
+dotnet pack src/Bluehands.StructuralDiff/Bluehands.StructuralDiff.csproj --configuration Release --output artifacts/diff-package
+./src/Bluehands.StructuralDiff.Test/Test-Package.ps1 -PackageDirectory ./artifacts/diff-package -WorkingDirectory "$env:TEMP/diff-package-smoke"
 ```
 
-The package smoke check uses an isolated NuGet cache and two consumer assemblies, without project references to this repository. It verifies analyzer loading, shared runtime type identity, nested comparisons of referenced models, packaged XML documentation, framework types, sets, keyed matching, `HasDifferences`, extension methods, and rejection of unknown external runtime subclasses.
+The package smoke check uses an isolated NuGet cache and two consumer assemblies, without project references to this repository. It verifies analyzer loading, shared runtime type identity, nested comparisons of referenced models, packaged XML documentation, framework types, sets, keyed matching, `HasDifferences`, extension methods, and the `UnknownSubtype` fallback for external runtime subclasses.

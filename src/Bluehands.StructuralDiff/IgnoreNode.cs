@@ -1,4 +1,4 @@
-namespace EventSourcing.Diff;
+namespace Bluehands.StructuralDiff;
 
 /// <summary>Trie node over the segments of ignored paths.</summary>
 internal sealed class IgnoreNode

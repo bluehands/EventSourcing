@@ -9,32 +9,32 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
-namespace EventSourcing.Diff.SourceGenerator;
+namespace Bluehands.StructuralDiff.SourceGenerator;
 
 [Generator]
 public sealed class DiffGenerator : IIncrementalGenerator
 {
-    const string AttributeName = "EventSourcing.Diff.DiffAttribute";
-    const string Runtime = "global::EventSourcing.Diff.";
-    const string Result = "global::System.Collections.Immutable.ImmutableArray<global::EventSourcing.Diff.Difference>";
+    const string AttributeName = "Bluehands.StructuralDiff.DiffAttribute";
+    const string Runtime = "global::Bluehands.StructuralDiff.";
+    const string Result = "global::System.Collections.Immutable.ImmutableArray<global::Bluehands.StructuralDiff.Difference>";
 
-    static readonly DiagnosticDescriptor InvalidHost = new("ESDIFF001", "Invalid comparison class",
-        "'{0}' must be a non-generic, top-level static partial class that is not file-local", "EventSourcing.Diff", DiagnosticSeverity.Error, true);
-    static readonly DiagnosticDescriptor UnsupportedType = new("ESDIFF002", "Unsupported comparison type",
-        "Cannot generate a comparison for '{0}' (reached via '{1}'): {2}", "EventSourcing.Diff", DiagnosticSeverity.Error, true);
-    static readonly DiagnosticDescriptor InvalidCustomMethod = new("ESDIFF003", "Invalid custom comparison",
+    static readonly DiagnosticDescriptor InvalidHost = new("SDIFF001", "Invalid comparison class",
+        "'{0}' must be a non-generic, top-level static partial class that is not file-local", "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor UnsupportedType = new("SDIFF002", "Unsupported comparison type",
+        "Cannot generate a comparison for '{0}' (reached via '{1}'): {2}", "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor InvalidCustomMethod = new("SDIFF003", "Invalid custom comparison",
         "'{0}' must have signature: static ImmutableArray<Difference> Diff(T oldValue, T newValue, PropertyPath? path, DiffSettings? settings)",
-        "EventSourcing.Diff", DiagnosticSeverity.Error, true);
-    static readonly DiagnosticDescriptor AmbiguousProperty = new("ESDIFF004", "Ambiguous interface property",
+        "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor AmbiguousProperty = new("SDIFF004", "Ambiguous interface property",
         "'{0}' has ambiguous property '{1}' inherited from '{2}' and '{3}'; ignore it or provide a custom comparison",
-        "EventSourcing.Diff", DiagnosticSeverity.Error, true);
-    static readonly DiagnosticDescriptor UnknownIgnoredProperty = new("ESDIFF005", "Unknown ignored property",
-        "Ignored property '{1}' does not match a public instance property of '{0}'", "EventSourcing.Diff", DiagnosticSeverity.Warning, true);
-    static readonly DiagnosticDescriptor InvalidMatchBy = new("ESDIFF006", "Invalid MatchBy property",
+        "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor UnknownIgnoredProperty = new("SDIFF005", "Unknown ignored property",
+        "Ignored property '{1}' does not match a public instance property of '{0}'", "StructuralDiff", DiagnosticSeverity.Warning, true);
+    static readonly DiagnosticDescriptor InvalidMatchBy = new("SDIFF006", "Invalid MatchBy property",
         "MatchBy '{1}' must name a readable public instance property of '{0}' (or its base types) whose type is not a collection",
-        "EventSourcing.Diff", DiagnosticSeverity.Error, true);
-    static readonly DiagnosticDescriptor ConflictingMatchBy = new("ESDIFF007", "Conflicting MatchBy values",
-        "'{0}' is configured with different MatchBy values in '{1}'", "EventSourcing.Diff", DiagnosticSeverity.Error, true);
+        "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor ConflictingMatchBy = new("SDIFF007", "Conflicting MatchBy values",
+        "'{0}' is configured with different MatchBy values in '{1}'", "StructuralDiff", DiagnosticSeverity.Error, true);
 
     static readonly SymbolDisplayFormat NamespaceFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
@@ -274,7 +274,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
         }
 
         static bool IsRuntimeType(ITypeSymbol type, string name) => type.Name == name &&
-            type.ContainingNamespace.ToDisplayString() == "EventSourcing.Diff";
+            type.ContainingNamespace.ToDisplayString() == "Bluehands.StructuralDiff";
 
         void Visit(ITypeSymbol original, string via, Location? root)
         {
@@ -487,7 +487,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     Line("            return;");
                     Line("        }");
                 }
-                Line($"        if (oldValue.GetType() != typeof({Name(type)})) throw new global::System.NotSupportedException($\"Runtime type '{{oldValue.GetType()}}' at '{{collector.Path}}' is not known to the diff generator. Declare a comparison in its assembly or provide a custom comparison.\");");
+                Line($"        if (oldValue.GetType() != typeof({Name(type)})) {{ collector.UnknownSubtype(oldValue, newValue); return; }}");
                 foreach (var property in model.Properties)
                 {
                     var name = Escape(property.Name);

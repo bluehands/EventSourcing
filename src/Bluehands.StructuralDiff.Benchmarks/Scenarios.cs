@@ -1,6 +1,6 @@
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 
-namespace EventSourcing.Diff.Benchmarks;
+namespace Bluehands.StructuralDiff.Benchmarks;
 
 public sealed record ScenarioData(State Old, State New);
 

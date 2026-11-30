@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace EventSourcing.Diff.Test;
+namespace Bluehands.StructuralDiff.Test;
 
 /// <summary>Compares two values and returns the differences found at <paramref name="path"/>.</summary>
 delegate ImmutableArray<Difference> DiffComparison<in T>(T oldValue, T newValue, PropertyPath? path, DiffSettings? settings);
@@ -50,7 +50,7 @@ static class CollectionDiff
         DiffSettings? settings = null)
         => DiffCollector.Collect(oldValue, newValue, path, settings, static (o, n, c) => c.Set(o, n));
 
-    /// <summary>Compares collections matched by key, ignoring order. Throws <see cref="InvalidOperationException"/> for null elements, null keys or duplicate keys.</summary>
+    /// <summary>Compares collections matched by key, ignoring order. Null elements, null keys and duplicate keys fall back to positional comparison.</summary>
     public static ImmutableArray<Difference> Keyed<T, TKey>(
         IEnumerable<T>? oldValue,
         IEnumerable<T>? newValue,

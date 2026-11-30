@@ -1,11 +1,11 @@
-# EventSourcing.Diff.Benchmarks
+# Bluehands.StructuralDiff.Benchmarks
 
-BenchmarkDotNet micro-benchmarks for the generated `EventSourcing.Diff` comparisons (time and allocated bytes per call). Used to measure the steps of `ai-plans/done/diff-runtime-performance.md`. Separate from the event-store workload runner in `EventSourcing.Benchmarks`.
+BenchmarkDotNet micro-benchmarks for the generated `Bluehands.StructuralDiff` comparisons (time and allocated bytes per call). Used to measure the steps of `ai-plans/done/diff-runtime-performance.md`. Separate from the event-store workload runner in `EventSourcing.Benchmarks`.
 
 ## Run
 
 ```powershell
-dotnet run -c Release --project src/EventSourcing.Diff.Benchmarks -- --filter * --job short
+dotnet run -c Release --project src/Bluehands.StructuralDiff.Benchmarks -- --filter * --job short
 ```
 
 Omit `--job short` for a more precise (much slower) run. Output goes to `BenchmarkDotNet.Artifacts/` (git-ignored).

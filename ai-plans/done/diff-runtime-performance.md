@@ -1,6 +1,6 @@
 # Diff runtime performance and `HasDifferences`
 
-Status: done. Measured results (see `src/EventSourcing.Diff.Benchmarks/README.md`): unchanged states with shared substructure went from ~24 KB / 5.7 µs to 0 B (24 B benchmark boxing) / ~70 ns; one deep change from 26 KB to 416 B; `HasDifferences` allocates 0 B except for non-identical keyed lists (~10 KB). Replaces item 5 of the original diff improvement plan (`diff-improvements.md` in this folder). The open follow-up for keyed lists is item 5 in `../open/diff-improvements.md`.
+Status: done. Measured results (see `src/Bluehands.StructuralDiff.Benchmarks/README.md`): unchanged states with shared substructure went from ~24 KB / 5.7 µs to 0 B (24 B benchmark boxing) / ~70 ns; one deep change from 26 KB to 416 B; `HasDifferences` allocates 0 B except for non-identical keyed lists (~10 KB). Replaces item 5 of the original diff improvement plan (`diff-improvements.md` in this folder). The open follow-up for keyed lists is item 5 in `../open/diff-improvements.md`.
 
 ## Why
 
@@ -27,7 +27,7 @@ Callers that only need to know *whether* something changed currently pay for the
 
 ### 1. Benchmark baseline (done)
 
-- Add `src/EventSourcing.Diff.Benchmarks` (BenchmarkDotNet, `[MemoryDiagnoser]`, not packable, added to `EventSourcing.slnx`). Keep it separate from the event-store workload runner in `src/EventSourcing.Benchmarks`.
+- Add `src/Bluehands.StructuralDiff.Benchmarks` (BenchmarkDotNet, `[MemoryDiagnoser]`, not packable, added to `EventSourcing.slnx`). Keep it separate from the event-store workload runner in `src/EventSourcing.Benchmarks`.
 - **Model:** a replay-like state of about 20 properties and 3 levels. It contains:
   - simple values: `int`, `string`, `Guid`, `DateTimeOffset`, an enum
   - a nested record
@@ -43,7 +43,7 @@ Callers that only need to know *whether* something changed currently pay for the
   - one change in a keyed element
   - many dictionary changes
   - each of these with a non-empty `PathsToIgnore`
-- Record the baseline (time and bytes per call) in `src/EventSourcing.Diff.Benchmarks/README.md`. Update that file after every step below.
+- Record the baseline (time and bytes per call) in `src/Bluehands.StructuralDiff.Benchmarks/README.md`. Update that file after every step below.
 
 ### 2. `HasDifferences` API (decide first, because it shapes steps 3–6) (done)
 
@@ -92,7 +92,7 @@ Paths are only needed when a difference is recorded, a custom comparison is call
 
 ### 7. Docs (done)
 
-- **`src/EventSourcing.Diff/README.md`:** document `HasDifferences` and its contract, the extension-method usage (`old.Diff(new)`, `old.HasDifferences(new)`), plus the performance notes "unchanged parts that are the same reference are skipped" and "paths are built only for differences".
+- **`src/Bluehands.StructuralDiff/README.md`:** document `HasDifferences` and its contract, the extension-method usage (`old.Diff(new)`, `old.HasDifferences(new)`), plus the performance notes "unchanged parts that are the same reference are skipped" and "paths are built only for differences".
 - **`ai-plans/diff-improvements.md`** (now `done/diff-improvements.md`): mark item 5 as replaced by this plan.
 - **`Test-Package.ps1`:** extend it with one `HasDifferences` check.
 

@@ -1,4 +1,4 @@
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 
 namespace Meetup;
 

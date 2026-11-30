@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace EventSourcing.Diff.Test;
+namespace Bluehands.StructuralDiff.Test;
 
 public class RuntimeTests
 {
@@ -136,17 +136,117 @@ public class RuntimeTests
         Assert.Empty(CollectionDiff.Keyed(null, ["a1"], KeyOf, Compare, Lines, new DiffSettings([Lines])));
     }
 
-    [Fact]
-    public void Keyed_throws_for_duplicate_keys_null_elements_and_null_keys()
+    static (ImmutableArray<Difference> Differences, List<DiffFallback> Fallbacks) KeyedWithFallbacks(string[] oldValue, string[] newValue, Func<string, string>? key = null)
     {
-        var duplicate = Assert.Throws<InvalidOperationException>(() => CollectionDiff.Keyed(["a1", "a2"], ["a1"], KeyOf, Compare, Lines));
-        Assert.Contains("Duplicate key 'a' at 'Order.Lines'", duplicate.Message);
-        var nullElement = Assert.Throws<InvalidOperationException>(() => CollectionDiff.Keyed(["a1"], [null!], KeyOf, Compare, Lines));
-        Assert.Contains("Order.Lines", nullElement.Message);
-        var nullKey = Assert.Throws<InvalidOperationException>(() => CollectionDiff.Keyed(["a1"], ["x"], s => s == "x" ? null! : s, Compare, Lines));
-        Assert.Contains("Order.Lines", nullKey.Message);
+        var fallbacks = new List<DiffFallback>();
+        var settings = new DiffSettings { OnFallback = fallbacks.Add };
+        key ??= KeyOf;
+        var differences = CollectionDiff.Keyed(oldValue, newValue, key, Compare, Lines, settings);
+        Assert.Equal(!differences.IsEmpty, DiffCollector.HasDifferences(oldValue, newValue, Lines, new DiffSettings(), (o, n, c) => c.Keyed(o, n, key, (a, b, cc) => cc.AddRange(Compare(a, b, cc.Path, cc.Settings)))));
+        return (differences, fallbacks);
     }
 
+    [Fact]
+    public void Keyed_duplicate_key_on_the_old_side_falls_back_to_positional_comparison()
+    {
+        var (differences, fallbacks) = KeyedWithFallbacks(["a1", "a2"], ["a1"]);
+        Assert.Equal([Difference.Removed(Lines.PushIndex(1), "a2")], differences);
+        var fallback = Assert.Single(fallbacks);
+        Assert.Equal(DiffFallbackReason.DuplicateKey, fallback.Reason);
+        Assert.Equal(Lines, fallback.Path);
+        Assert.Contains("'a'", fallback.Message);
+        Assert.Contains("Order.Lines", fallback.Message);
+    }
+
+    [Fact]
+    public void Keyed_duplicate_key_on_the_new_side_falls_back_to_positional_comparison()
+    {
+        var (differences, fallbacks) = KeyedWithFallbacks(["a1"], ["b2", "b3"]);
+        Assert.Equal([new Difference(Lines.PushIndex(0), "a1", "b2"), Difference.Added(Lines.PushIndex(1), "b3")], differences);
+        Assert.Equal(DiffFallbackReason.DuplicateKey, Assert.Single(fallbacks).Reason);
+    }
+
+    [Fact]
+    public void Keyed_null_element_falls_back_to_positional_comparison()
+    {
+        var (differences, fallbacks) = KeyedWithFallbacks(["a1", "b2"], ["a1", null!]);
+        Assert.Equal([new Difference(Lines.PushIndex(1), "b2", null)], differences);
+        var fallback = Assert.Single(fallbacks);
+        Assert.Equal(DiffFallbackReason.NullElement, fallback.Reason);
+        Assert.Equal(Lines, fallback.Path);
+    }
+
+    [Fact]
+    public void Keyed_null_key_falls_back_to_positional_comparison()
+    {
+        var (differences, fallbacks) = KeyedWithFallbacks(["a1"], ["x"], s => s == "x" ? null! : s[..1]);
+        Assert.Equal([new Difference(Lines.PushIndex(0), "a1", "x")], differences);
+        var fallback = Assert.Single(fallbacks);
+        Assert.Equal(DiffFallbackReason.NullKey, fallback.Reason);
+        Assert.Equal(Lines, fallback.Path);
+    }
+
+    [Fact]
+    public void Keyed_reports_the_first_problem_found_once_per_call_and_valid_data_reports_nothing()
+    {
+        var (_, fallbacks) = KeyedWithFallbacks(["a1", "a2"], ["x", null!]);
+        Assert.Equal(DiffFallbackReason.DuplicateKey, Assert.Single(fallbacks).Reason);
+        Assert.Empty(KeyedWithFallbacks(["a1", "b2"], ["b2", "a1"]).Fallbacks);
+        string[] same = ["a1", "a2"];
+        Assert.Empty(KeyedWithFallbacks(same, same).Fallbacks);
+        string[] copy = ["a1", "a2"];
+        var (identical, identicalFallbacks) = KeyedWithFallbacks(same, copy);
+        Assert.Empty(identical);
+        Assert.Empty(identicalFallbacks);
+    }
+
+    [Fact]
+    public void Keyed_invalid_data_does_not_throw_without_settings_or_callback()
+    {
+        Assert.Single(CollectionDiff.Keyed(["a1", "a2"], ["a1"], KeyOf, Compare, Lines));
+        Assert.Single(CollectionDiff.Keyed(["a1"], [null!], KeyOf, Compare, Lines, new DiffSettings()));
+        Assert.Single(CollectionDiff.Keyed(["a1"], ["x"], s => s == "x" ? null! : s, Compare, Lines));
+        Assert.Single(CollectionDiff.Keyed(new List<string> { "a1", "a2" }.Select(s => s), ["a1"], KeyOf, Compare, Lines));
+    }
+
+    [Fact]
+    public void Fallback_callback_exceptions_propagate_and_do_not_poison_the_next_call()
+    {
+        var settings = new DiffSettings { OnFallback = _ => throw new ApplicationException("callback") };
+        Assert.Throws<ApplicationException>(() => CollectionDiff.Keyed(["a1", "a2"], ["a1"], KeyOf, Compare, Lines, settings));
+        Assert.Equal(["Total", "Lines.Qty"], Paths(DiffCollector.Collect<string?>(null, null, null, null, ObjectWalk)));
+    }
+
+    [Fact]
+    public void Ignored_keyed_collection_reports_no_fallback()
+    {
+        var calls = 0;
+        var settings = new DiffSettings([Lines]) { OnFallback = _ => calls++ };
+        Assert.Empty(CollectionDiff.Keyed(["a1", "a2"], ["a1"], KeyOf, Compare, Lines, settings));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Unknown_subtype_reports_a_fallback_and_compares_with_Equals()
+    {
+        var fallbacks = new List<DiffFallback>();
+        var settings = new DiffSettings { OnFallback = fallbacks.Add };
+        var path = PropertyPath.Empty.Push("Item");
+        var equal = DiffCollector.Collect<object>(new Uri("http://a/"), new Uri("http://a/"), path, settings, static (o, n, c) => c.UnknownSubtype(o, n));
+        var changed = DiffCollector.Collect<object>(new Uri("http://a/"), new Uri("http://b/"), path, settings, static (o, n, c) => c.UnknownSubtype(o, n));
+        Assert.Empty(equal);
+        Assert.Equal([new Difference(path, new Uri("http://a/"), new Uri("http://b/"))], changed);
+        Assert.Equal(2, fallbacks.Count);
+        Assert.All(fallbacks, f =>
+        {
+            Assert.Equal(DiffFallbackReason.UnknownSubtype, f.Reason);
+            Assert.Equal(path, f.Path);
+            Assert.Contains("System.Uri", f.Message);
+            Assert.Contains("TreatAsValue", f.Message);
+        });
+        Assert.Single(DiffCollector.Collect<object>(1, 2, null, null, static (o, n, c) => c.UnknownSubtype(o, n)));
+        Assert.True(DiffCollector.HasDifferences<object>(1, 2, null, null, static (o, n, c) => c.UnknownSubtype(o, n)));
+    }
     [Fact]
     public void Keyed_ignores_apply_to_added_removed_and_modified_entries()
     {

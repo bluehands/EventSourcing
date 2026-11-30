@@ -1,4 +1,4 @@
-namespace EventSourcing.Diff;
+namespace Bluehands.StructuralDiff;
 
 /// <summary>Describes how a value differs between the old and the new model.</summary>
 public enum DifferenceKind

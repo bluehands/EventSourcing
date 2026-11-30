@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 
-namespace EventSourcing.Diff.Benchmarks;
+namespace Bluehands.StructuralDiff.Benchmarks;
 
 [MemoryDiagnoser]
 public class DiffBenchmarks

@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace EventSourcing.Diff.Test;
+namespace Bluehands.StructuralDiff.Test;
 
 public class GeneratorIncrementalityTests
 {
@@ -12,7 +12,7 @@ public class GeneratorIncrementalityTests
 
     static string ModelFile(int host, string extra = "", string nextType = "Item{h}_1") =>
         $$"""
-        using EventSourcing.Diff;
+        using Bluehands.StructuralDiff;
         public abstract record Base{{host}}(int Id);
         public record Item{{host}}_0(int Id, string Name, {{nextType.Replace("{h}", host.ToString())}}? Next) : Base{{host}}(Id);
         public record Item{{host}}_1(int Id, string Name) : Base{{host}}(Id);
@@ -85,14 +85,14 @@ public class GeneratorIncrementalityTests
     public void Diagnostics_are_reported_again_after_unrelated_edits()
     {
         var compilation = GeneratorTests.Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(string Name);
             [Diff(typeof(Model), "Nmae")] public static partial class Comparisons;
             """);
         var driver = TrackingDriver().RunGenerators(compilation, TestContext.Current.CancellationToken);
-        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "ESDIFF005");
+        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "SDIFF005");
         driver = driver.RunGenerators(compilation.AddSyntaxTrees(Parse(Util(1), "Util.cs")), TestContext.Current.CancellationToken);
-        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "ESDIFF005");
+        Assert.Contains(driver.GetRunResult().Diagnostics, d => d.Id == "SDIFF005");
         Assert.All(ModelReasons(driver), r => Assert.True(r is IncrementalStepRunReason.Unchanged or IncrementalStepRunReason.Cached));
     }
 
@@ -100,37 +100,37 @@ public class GeneratorIncrementalityTests
     public void Diagnostics_have_in_source_locations()
     {
         var compilation = GeneratorTests.Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(string Name);
 
             [Diff(typeof(Model), "Nmae")] public static partial class Comparisons;
             """);
         var driver = TrackingDriver().RunGenerators(compilation, TestContext.Current.CancellationToken);
-        var diagnostic = Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == "ESDIFF005");
+        var diagnostic = Assert.Single(driver.GetRunResult().Diagnostics, d => d.Id == "SDIFF005");
         Assert.True(diagnostic.Location.IsInSource);
         Assert.Equal(3, diagnostic.Location.GetLineSpan().StartLinePosition.Line);
         Assert.Same(compilation.SyntaxTrees.Single(), diagnostic.Location.SourceTree);
     }
 
     [Theory]
-    [InlineData("#pragma warning disable ESDIFF005\n")]
-    [InlineData("[System.Diagnostics.CodeAnalysis.SuppressMessage(\"EventSourcing.Diff\", \"ESDIFF005\")]\n")]
+    [InlineData("#pragma warning disable SDIFF005\n")]
+    [InlineData("[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Bluehands.StructuralDiff\", \"SDIFF005\")]\n")]
     public void Pragma_and_SuppressMessage_suppress_generator_diagnostics(string suppression)
     {
         var compilation = GeneratorTests.Compilation($$"""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(string Name);
             {{suppression}}[Diff(typeof(Model), "Nmae")] public static partial class Comparisons;
             """);
         var driver = TrackingDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
-        Assert.Empty(diagnostics.Where(d => d.Id == "ESDIFF005" && !d.IsSuppressed));
+        Assert.Empty(diagnostics.Where(d => d.Id == "SDIFF005" && !d.IsSuppressed));
     }
 
     [Fact]
     public void Partial_declarations_with_the_attribute_generate_once()
     {
         var driver = TrackingDriver().RunGenerators(GeneratorTests.Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record A(int V);
             public record B(int V);
             [Diff(typeof(A))] public static partial class Comparisons;
@@ -149,7 +149,7 @@ public class GeneratorIncrementalityTests
         if (Environment.GetEnvironmentVariable("DIFF_GENERATOR_DLL") is { Length: > 0 } dll)
         {
             var assembly = new AssemblyLoadContext("baseline").LoadFromAssemblyPath(dll);
-            generator = (IIncrementalGenerator)Activator.CreateInstance(assembly.GetType("EventSourcing.Diff.SourceGenerator.DiffGenerator")!)!;
+            generator = (IIncrementalGenerator)Activator.CreateInstance(assembly.GetType("Bluehands.StructuralDiff.SourceGenerator.DiffGenerator")!)!;
         }
 
         const int hosts = 50, typesPerHost = 40;
@@ -192,7 +192,7 @@ public class GeneratorIncrementalityTests
 
     static string LargeFile(int host, int types, string tail = "int")
     {
-        var text = new System.Text.StringBuilder("using EventSourcing.Diff;\nusing System.Collections.Generic;\n");
+        var text = new System.Text.StringBuilder("using Bluehands.StructuralDiff;\nusing System.Collections.Generic;\n");
         text.AppendLine($"public abstract record Base{host}(int Id);");
         for (var i = 0; i < types - 1; i++)
             text.AppendLine($"public record Item{host}_{i}(int Id, string Name, List<string> Tags, Item{host}_{i + 1}? Next) : Base{host}(Id);");

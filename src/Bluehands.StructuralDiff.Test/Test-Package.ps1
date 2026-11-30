@@ -5,18 +5,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PackageDirectory = (Resolve-Path $PackageDirectory).Path
-$package = @(Get-ChildItem $PackageDirectory -Filter 'Bluehands.EventSourcing.Diff.*.nupkg')
-if ($package.Count -ne 1) { throw 'Expected exactly one Bluehands.EventSourcing.Diff package.' }
+$package = @(Get-ChildItem $PackageDirectory -Filter 'Bluehands.StructuralDiff.*.nupkg')
+if ($package.Count -ne 1) { throw 'Expected exactly one Bluehands.StructuralDiff package.' }
 
 $archive = [System.IO.Compression.ZipFile]::OpenRead($package[0].FullName)
 try {
-    $reader = [System.IO.StreamReader]::new($archive.GetEntry('Bluehands.EventSourcing.Diff.nuspec').Open())
+    $reader = [System.IO.StreamReader]::new($archive.GetEntry('Bluehands.StructuralDiff.nuspec').Open())
     try { [xml] $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
     $version = $manifest.package.metadata.version
     $files = @($archive.Entries.FullName)
-    if ('analyzers/dotnet/cs/EventSourcing.Diff.SourceGenerator.dll' -notin $files) { throw 'Analyzer missing from package.' }
-    if ('lib/net10.0/EventSourcing.Diff.dll' -notin $files) { throw 'Runtime missing from package.' }
-    if ('lib/net10.0/EventSourcing.Diff.xml' -notin $files) { throw 'XML documentation missing from package.' }
+    if ('analyzers/dotnet/cs/Bluehands.StructuralDiff.SourceGenerator.dll' -notin $files) { throw 'Analyzer missing from package.' }
+    if ('lib/net10.0/Bluehands.StructuralDiff.dll' -notin $files) { throw 'Runtime missing from package.' }
+    if ('lib/net10.0/Bluehands.StructuralDiff.xml' -notin $files) { throw 'XML documentation missing from package.' }
     if ($manifest.package.metadata.dependencies.group.dependency) { throw 'The package must have no application dependencies.' }
 } finally { $archive.Dispose() }
 
@@ -35,13 +35,13 @@ $escapedSource = [System.Security.SecurityElement]::Escape($PackageDirectory)
     <RestorePackagesPath>$(MSBuildThisFileDirectory)packages</RestorePackagesPath>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
-  <ItemGroup><PackageReference Include="Bluehands.EventSourcing.Diff" Version="__VERSION__" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Bluehands.StructuralDiff" Version="__VERSION__" /></ItemGroup>
 </Project>
 '@.Replace('__SOURCE__', $escapedSource).Replace('__VERSION__', $version) | Set-Content (Join-Path $root 'Directory.Build.props')
 
 '<Project Sdk="Microsoft.NET.Sdk" />' | Set-Content (Join-Path $models 'Models.csproj')
 @'
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 namespace Models;
 public record Address(string City);
 public record Base(int Value);
@@ -59,19 +59,23 @@ public static partial class Comparisons;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 using Models;
 
 ImmutableArray<Difference> fromModels = Models.Comparisons.Diff(new Address("old"), new Address("new"));
 ImmutableArray<Difference> fromConsumer = ConsumerComparisons.Diff(new State(new("old")), new State(new("new")));
 if (fromModels.Length != 1 || fromConsumer.Length != 1 || fromConsumer[0].PropertyPath.ToString() != "Address.City")
     throw new Exception("Cross-assembly package comparison failed.");
-try
-{
-    Models.Comparisons.Diff((Base)new External(1, "old"), new External(1, "new"));
-    throw new Exception("Unknown runtime subclass was silently ignored.");
-}
-catch (NotSupportedException) { }
+var fallbacks = new List<DiffFallback>();
+var fallbackSettings = new DiffSettings { OnFallback = fallbacks.Add };
+ImmutableArray<Difference> unknownEqual = Models.Comparisons.Diff((Base)new External(1, "same"), new External(1, "same"), null, fallbackSettings);
+ImmutableArray<Difference> unknownChanged = Models.Comparisons.Diff((Base)new External(1, "old"), new External(1, "new"), null, fallbackSettings);
+if (unknownEqual.Length != 0 || unknownChanged.Length != 1 || unknownChanged[0].Kind != DifferenceKind.Changed)
+    throw new Exception("Unknown runtime subclass was not compared with Equals.");
+if (fallbacks.Count != 2 || fallbacks[0].Reason != DiffFallbackReason.UnknownSubtype || fallbacks[1].Reason != DiffFallbackReason.UnknownSubtype)
+    throw new Exception("Unknown runtime subclass did not report UnknownSubtype.");
+if (Models.Comparisons.Diff((Base)new External(1, "old"), new External(1, "new")).Length != 1)
+    throw new Exception("Unknown runtime subclass without settings did not compare with Equals.");
 
 var error = new InvalidOperationException("boom");
 Document Doc(Exception? e, HashSet<string> tags, params Line[] lines) => new(e, tags, [.. lines]);
@@ -90,7 +94,7 @@ if (unchanged.HasDifferences(unchanged with { }) || !unchanged.HasDifferences(ne
     throw new Exception("HasDifferences extension returned an unexpected result.");
 if (unchanged.Diff(new State(new("other"))).Length != 1)
     throw new Exception("Diff extension returned an unexpected result.");
-Console.WriteLine("Package smoke check passed: generator loading, XML docs, shared types, nested comparisons, external subtype rejection, framework types, sets, keyed matching, HasDifferences and extension methods.");
+Console.WriteLine("Package smoke check passed: generator loading, XML docs, shared types, nested comparisons, external subtype fallback, framework types, sets, keyed matching, HasDifferences and extension methods.");
 
 public record Line(int Id, int Quantity);
 public record Document(Exception? Error, HashSet<string> Tags, List<Line> Lines);

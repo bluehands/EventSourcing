@@ -1,5 +1,7 @@
 # Diff package improvements: done
 
+> Note: the package was later renamed from `Bluehands.EventSourcing.Diff` (namespace `EventSourcing.Diff`, diagnostics `ESDIFF###`) to `Bluehands.StructuralDiff` (`SDIFF###`). Names in this and related plans use the new names.
+
 Completed parts of the original improvement plan. Open items are in `../open/diff-improvements.md`.
 
 ## Sets compared by membership
@@ -8,7 +10,7 @@ Part of the original "unordered comparison" item. `ISet<T>`/`IReadOnlySet<T>` pr
 
 ## Key-based matching for complex collections
 
-Done via `[Diff(typeof(T), MatchBy = nameof(T.Id))]` (`ESDIFF006`/`ESDIFF007`, `CollectionDiff.Keyed`). Implemented in `diff-fixes.md`, step 4.
+Done via `[Diff(typeof(T), MatchBy = nameof(T.Id))]` (`SDIFF006`/`SDIFF007`, `CollectionDiff.Keyed`). Implemented in `diff-fixes.md`, step 4.
 
 - Explicit key selection per element type, also applied to subclasses and implementations.
 - Matched objects are compared recursively with keyed paths such as `Customers[customerId].Address.City`.
@@ -22,14 +24,14 @@ Done: `DifferenceKind { Changed, Added, Removed }`, `Difference.Kind` (defaults 
 
 ## Diagnostics and dictionary hardening (done parts)
 
-- **Ignored property names:** `ESDIFF005` warns when an ignored name matches no public instance property of the type, its base types or interfaces.
+- **Ignored property names:** `SDIFF005` warns when an ignored name matches no public instance property of the type, its base types or interfaces.
 - **Dictionary interfaces:** `IDictionary<TKey, TValue>` is matched by key like `IReadOnlyDictionary<TKey, TValue>`; types implementing both use the read-only interface.
-- **Conflicting interface properties:** `ESDIFF004` reports ambiguous inherited properties; ignoring the property resolves it, and `new` redeclarations are not ambiguous.
+- **Conflicting interface properties:** `SDIFF004` reports ambiguous inherited properties; ignoring the property resolves it, and `new` redeclarations are not ambiguous.
 - **Custom comparisons and ignored paths:** generated call sites check ignored paths before invoking custom code (`DiffCollector.Enter`), for properties, dictionary values and collection elements. Implemented in `diff-runtime-performance.md`.
 
 ## Measure allocations before optimizing
 
-Done and replaced by `diff-runtime-performance.md`: benchmark project `src/EventSourcing.Diff.Benchmarks`, allocation-free comparisons for unchanged states, and `HasDifferences`.
+Done and replaced by `diff-runtime-performance.md`: benchmark project `src/Bluehands.StructuralDiff.Benchmarks`, allocation-free comparisons for unchanged states, and `HasDifferences`.
 
 ## Mixed nullable generic usages
 
@@ -37,4 +39,8 @@ Done: the same generic type used with different nullable annotations (Box<string
 
 ## Dictionary key comparers
 
-Done: keys are matched with the dictionaries' own comparer. When both sides expose a comparer (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, the comparison throws `InvalidOperationException` naming the path, so results never depend on which side is old. `StringComparer.Ordinal` counts as the default string comparer; comparers that aren't exposed are assumed to match. Covered by `DictionaryComparerTests`.
+Done: keys are matched with the dictionaries' own comparer. When both sides expose a comparer (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, the comparison reports a fallback (see below) and matches keys with the new dictionary's comparer. `StringComparer.Ordinal` counts as the default string comparer; comparers that aren't exposed are assumed to match. Covered by `DictionaryComparerTests`.
+
+## Diffs never throw because of data
+
+Done: invalid keyed lists (duplicate/null keys, null elements), dictionaries with different exposed key comparers and unknown runtime subtypes no longer throw. They report a `DiffFallback` through the optional `DiffSettings.OnFallback` callback and fall back to positional comparison, key matching with the new dictionary's comparer and `Equals` respectively. `HasDifferences` now equals `!Diff(...).IsEmpty` exactly; with early stop it may report fewer fallbacks. Covered by the fallback tests in `RuntimeTests`, `DictionaryComparerTests` and `GeneratorTests`.

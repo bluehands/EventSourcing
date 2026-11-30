@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Text;
 
-namespace EventSourcing.Diff;
+namespace Bluehands.StructuralDiff;
 
 /// <summary>One step of a <see cref="PropertyPath"/>.</summary>
 public abstract record PathSegment

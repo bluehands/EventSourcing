@@ -1,7 +1,8 @@
 using System.Collections.Immutable;
 using System.Reactive.Linq;
-using EventSourcing.Diff;
+using Bluehands.StructuralDiff;
 using EventSourcing.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Meetup;
 
@@ -13,25 +14,35 @@ public record TalkDiff(string TalkId, string? Title, TalkHistoryEntry Entry);
 
 //The event states the intent, the diff shows what actually changed in the read model. History is kept in memory and
 //recomputed on every replay.
-public class TalkHistory(TalksProjection talks) : IInitializer<BeforeEventReplay>, IDisposable
+public class TalkHistory(TalksProjection talks, ILogger<TalkHistory> logger) : IInitializer<BeforeEventReplay>, IDisposable
 {
 	IDisposable? _subscription;
 	ImmutableDictionary<string, ImmutableList<TalkHistoryEntry>> _history = ImmutableDictionary<string, ImmutableList<TalkHistoryEntry>>.Empty;
 
-	public IObservable<TalkDiff> Diffs { get; } = talks.Changes.SelectMany(ToTalkDiff);
+	public IObservable<TalkDiff> Diffs { get; } = CreateDiffs(talks, logger);
+
+	//Diffs never throw because of data. Where a collection or subtype cannot be compared precisely, a fallback is used and logged.
+	static IObservable<TalkDiff> CreateDiffs(TalksProjection talks, ILogger logger)
+	{
+		var settings = new DiffSettings([])
+		{
+			OnFallback = f => logger.LogWarning("Diff fallback {Reason} at {Path}: {Message}", f.Reason, f.Path, f.Message)
+		};
+		return talks.Changes.SelectMany(change => ToTalkDiff(change, settings));
+	}
 
 	public IReadOnlyList<TalkHistoryEntry> GetHistory(string talkId) =>
 		_history.TryGetValue(talkId, out var entries) ? entries : [];
 
-	static IEnumerable<TalkDiff> ToTalkDiff((Talks previous, Talks state, EventSourcing.Event @event) change)
+	static IEnumerable<TalkDiff> ToTalkDiff((Talks previous, Talks state, EventSourcing.Event @event) change, DiffSettings settings)
 	{
 		if (change.@event.Payload is not ITalkEvent talkEvent) yield break;
 
 		var old = change.previous.TalksById.GetValueOrDefault(talkEvent.TalkId);
 		var @new = change.state.TalksById.GetValueOrDefault(talkEvent.TalkId);
-		if (!old.HasDifferences(@new)) yield break;
+		if (!old.HasDifferences(@new, settings)) yield break;
 
-		var changes = old.Diff(@new)
+		var changes = old.Diff(@new, settings: settings)
 			.Select(d => new TalkChange(
 				d.PropertyPath.ToString() is { Length: > 0 } path ? path : "(talk)",
 				d.Kind,

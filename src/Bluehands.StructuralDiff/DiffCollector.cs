@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.ComponentModel;
 
-namespace EventSourcing.Diff;
+namespace Bluehands.StructuralDiff;
 
 /// <summary>Compares two values and records differences into <paramref name="collector"/> at its current path. For generated code.</summary>
 public delegate void DiffWalk<in T>(T oldValue, T newValue, DiffCollector collector);
@@ -243,13 +243,15 @@ public sealed class DiffCollector
 
     /// <summary>
     /// Compares dictionaries by key at the current path; removed and added entries are reported as such.
-    /// Throws <see cref="InvalidOperationException"/> when both dictionaries expose different key comparers.
+    /// When both dictionaries expose different key comparers, a <see cref="DiffFallbackReason.KeyComparerMismatch"/> fallback is reported
+    /// and keys are matched with the new dictionary's comparer, because the diff describes the transition to the new state.
     /// </summary>
     public void Dictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue>? oldValue, IReadOnlyDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        CheckKeyComparers(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue));
-        DictionaryEntries(oldValue!, newValue!, walk);
+        if (ComparersDiffer(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue), out var newComparer))
+            DictionaryNewComparer(oldValue!, newValue!, newComparer, walk);
+        else DictionaryEntries(oldValue!, newValue!, walk);
     }
 
     void DictionaryEntries<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> oldValue, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
@@ -270,15 +272,20 @@ public sealed class DiffCollector
     public void Dictionary<TKey, TValue>(IDictionary<TKey, TValue>? oldValue, IDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        CheckKeyComparers(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue));
-        DictionaryEntries(new ReadOnlyDictionaryAdapter<TKey, TValue>(oldValue!), new ReadOnlyDictionaryAdapter<TKey, TValue>(newValue!), walk);
+        if (ComparersDiffer(KeyComparer<TKey, TValue>(oldValue), KeyComparer<TKey, TValue>(newValue), out var newComparer))
+            DictionaryNewComparer(oldValue!, new ReadOnlyDictionaryAdapter<TKey, TValue>(newValue!), newComparer, walk);
+        else DictionaryEntries(new ReadOnlyDictionaryAdapter<TKey, TValue>(oldValue!), new ReadOnlyDictionaryAdapter<TKey, TValue>(newValue!), walk);
     }
 
     /// <summary>Allocation-free overload for <see cref="ImmutableDictionary{TKey, TValue}"/>; call it with the exact static type.</summary>
     public void Dictionary<TKey, TValue>(ImmutableDictionary<TKey, TValue>? oldValue, ImmutableDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        CheckKeyComparers(oldValue!.KeyComparer, newValue!.KeyComparer);
+        if (ComparersDiffer(oldValue!.KeyComparer, newValue!.KeyComparer, out var newComparer))
+        {
+            DictionaryNewComparer(oldValue, newValue!, newComparer, walk);
+            return;
+        }
         foreach (var pair in oldValue)
         {
             if (Stopped) return;
@@ -295,7 +302,11 @@ public sealed class DiffCollector
     public void Dictionary<TKey, TValue>(Dictionary<TKey, TValue>? oldValue, Dictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
-        CheckKeyComparers(oldValue!.Comparer, newValue!.Comparer);
+        if (ComparersDiffer(oldValue!.Comparer, newValue!.Comparer, out var newComparer))
+        {
+            DictionaryNewComparer(oldValue, newValue!, newComparer, walk);
+            return;
+        }
         foreach (var pair in oldValue)
         {
             if (Stopped) return;
@@ -317,17 +328,37 @@ public sealed class DiffCollector
         _ => null
     };
 
-    // Keys are matched with the dictionaries' own comparers; with different comparers the result would depend on the comparison direction.
-    void CheckKeyComparers<TKey>(IEqualityComparer<TKey>? oldComparer, IEqualityComparer<TKey>? newComparer)
+    // Keys are matched with the dictionaries' own comparers. With different comparers, the new dictionary's comparer decides.
+    static bool ComparersDiffer<TKey>(IEqualityComparer<TKey>? oldComparer, IEqualityComparer<TKey>? newComparer, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IEqualityComparer<TKey>? newOut)
     {
-        if (oldComparer is null || newComparer is null || Normalize(oldComparer).Equals(Normalize(newComparer))) return;
-        throw new InvalidOperationException(
-            $"The dictionaries at '{Path}' use different key comparers ({oldComparer.GetType().Name} and {newComparer.GetType().Name}). Use the same key comparer on both sides.");
+        newOut = newComparer;
+        return oldComparer is not null && newComparer is not null && !Normalize(oldComparer).Equals(Normalize(newComparer));
 
         static object Normalize(IEqualityComparer<TKey> comparer) =>
             typeof(TKey) == typeof(string) && ReferenceEquals(comparer, StringComparer.Ordinal) ? EqualityComparer<string>.Default : comparer;
     }
 
+    // Several old keys can collapse onto one new key; each old entry is then compared with that new entry at its own old-key path.
+    void DictionaryNewComparer<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>> oldValue, IReadOnlyDictionary<TKey, TValue> newValue, IEqualityComparer<TKey> newComparer, DiffWalk<TValue> walk) where TKey : notnull
+    {
+        if (_settings?.OnFallback is { } callback)
+            callback(new(Path, DiffFallbackReason.KeyComparerMismatch,
+                $"The dictionaries at '{Path}' use different key comparers; keys are matched with the new dictionary's comparer."));
+        var oldKeys = new HashSet<TKey>(newComparer);
+        foreach (var pair in oldValue)
+        {
+            if (Stopped) return;
+            oldKeys.Add(pair.Key);
+            DictionaryOld(pair.Key, pair.Value, newValue, walk);
+        }
+        foreach (var pair in newValue)
+        {
+            if (Stopped) return;
+            if (oldKeys.Contains(pair.Key) || !EnterKey(pair.Key)) continue;
+            Added(pair.Value);
+            Exit();
+        }
+    }
     void DictionaryOld<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (!EnterKey(key)) return;
@@ -376,7 +407,9 @@ public sealed class DiffCollector
     }
 
     /// <summary>
-    /// Compares collections matched by key, ignoring order. Throws <see cref="InvalidOperationException"/> for null elements, null keys or duplicate keys.
+    /// Compares collections matched by key, ignoring order. For null elements, null keys or duplicate keys on either side, one fallback is reported
+    /// (<see cref="DiffFallbackReason.NullElement"/>, <see cref="DiffFallbackReason.NullKey"/> or <see cref="DiffFallbackReason.DuplicateKey"/>)
+    /// and the collections are compared by position instead.
     /// Sides with the same references in the same order are skipped without validation.
     /// </summary>
     public void Keyed<T, TKey>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue, Func<T, TKey> key, DiffWalk<T> walk) where TKey : notnull
@@ -385,8 +418,15 @@ public sealed class DiffCollector
         ArgumentNullException.ThrowIfNull(walk);
         if (Precheck(oldValue, newValue) || SameElements(oldValue!, newValue!)) return;
 
-        var oldItems = Index(oldValue!, key);
-        var newItems = Index(newValue!, key);
+        var oldItems = Index(oldValue!, key, out var problem);
+        var newItems = oldItems is null ? null : Index(newValue!, key, out problem);
+        if (oldItems is null || newItems is null)
+        {
+            if (_settings?.OnFallback is { } callback) callback(new(Path, problem.Reason, problem.Message(Path)));
+            if (oldValue is IReadOnlyList<T> oldList && newValue is IReadOnlyList<T> newList) List(oldList, newList, walk, false);
+            else Enumerable(oldValue, newValue, walk, false);
+            return;
+        }
         foreach (var (k, item) in oldItems)
         {
             if (Stopped) return;
@@ -412,19 +452,53 @@ public sealed class DiffCollector
         return true;
     }
 
-    Dictionary<TKey, T> Index<T, TKey>(IEnumerable<T> items, Func<T, TKey> key) where TKey : notnull
+    static Dictionary<TKey, T>? Index<T, TKey>(IEnumerable<T> items, Func<T, TKey> key, out KeyedProblem problem) where TKey : notnull
     {
         var result = new Dictionary<TKey, T>();
         foreach (var item in items)
         {
-            if (item is null) throw new InvalidOperationException($"Null element at '{Path}'.");
+            if (item is null)
+            {
+                problem = new(DiffFallbackReason.NullElement, null);
+                return null;
+            }
             var k = key(item);
-            if (k is null) throw new InvalidOperationException($"Null key at '{Path}'.");
-            if (!result.TryAdd(k, item)) throw new InvalidOperationException($"Duplicate key '{k}' at '{Path}'.");
+            if (k is null)
+            {
+                problem = new(DiffFallbackReason.NullKey, null);
+                return null;
+            }
+            if (!result.TryAdd(k, item))
+            {
+                problem = new(DiffFallbackReason.DuplicateKey, k);
+                return null;
+            }
         }
+        problem = default;
         return result;
     }
 
+    readonly record struct KeyedProblem(DiffFallbackReason Reason, object? Key)
+    {
+        public string Message(PropertyPath path) => Reason switch
+        {
+            DiffFallbackReason.NullElement => $"Null element in the keyed collection at '{path}'; it is compared by position.",
+            DiffFallbackReason.NullKey => $"Null key in the keyed collection at '{path}'; it is compared by position.",
+            _ => $"Duplicate key '{Key}' in the keyed collection at '{path}'; it is compared by position."
+        };
+    }
+
+    /// <summary>For generated code: reports <see cref="DiffFallbackReason.UnknownSubtype"/> for two distinct instances of a runtime type the generator doesn't know, then compares them with <see cref="object.Equals(object?, object?)"/>.</summary>
+    public void UnknownSubtype(object? oldValue, object? newValue)
+    {
+        if (_settings?.OnFallback is { } callback)
+        {
+            var type = (oldValue ?? newValue)?.GetType();
+            callback(new(Path, DiffFallbackReason.UnknownSubtype,
+                $"Runtime type '{type}' at '{Path}' is not known to the diff generator; it is compared with Equals. Declare a comparison in the assembly of the type, provide a custom comparison, or use TreatAsValue."));
+        }
+        if (!Equals(oldValue, newValue)) Changed(oldValue, newValue);
+    }
     /// <summary>Compares sequences by position; positions past the shorter sequence are reported as added or removed. With <paramref name="atomicElements"/>, the sequences are compared as one value.</summary>
     public void Enumerable<T>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue, DiffWalk<T> walk, bool atomicElements)
     {

@@ -4,12 +4,12 @@ using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace EventSourcing.Diff.Test;
+namespace Bluehands.StructuralDiff.Test;
 
 public class GeneratorTests
 {
     const string Model = """
-        using EventSourcing.Diff;
+        using Bluehands.StructuralDiff;
         using System.Collections.Generic;
         public record Address(string City);
         public record State(string Name, Address Address, Dictionary<string, Address> Entries, Address[] Items, int[] Numbers, int Version);
@@ -40,7 +40,7 @@ public class GeneratorTests
     public void Regenerates_when_a_property_changes_on_the_same_driver()
     {
         var compilation = Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(int First);
             [Diff(typeof(Model))] public static partial class Comparisons;
             """);
@@ -48,7 +48,7 @@ public class GeneratorTests
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
         Assert.Contains("oldValue.@First", driver.GetRunResult().GeneratedTrees.Single().ToString());
         var updated = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(), CSharpSyntaxTree.ParseText("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(int Second);
             [Diff(typeof(Model))] public static partial class Comparisons;
             """, cancellationToken: TestContext.Current.CancellationToken));
@@ -62,7 +62,7 @@ public class GeneratorTests
     public void Hint_names_are_unique_across_namespaces()
     {
         var compilation = Generate("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             namespace A { public record Model(int Value); [Diff(typeof(Model))] public static partial class Comparisons; }
             namespace B { public record Model(int Value); [Diff(typeof(Model))] public static partial class Comparisons; }
             """);
@@ -73,27 +73,27 @@ public class GeneratorTests
     public void Invalid_host_has_an_actionable_diagnostic()
     {
         Driver().RunGeneratorsAndUpdateCompilation(Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             [Diff(typeof(string))] public class Comparisons;
             """), out _, out var diagnostics, TestContext.Current.CancellationToken);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF001");
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF001");
     }
 
     [Fact]
     public void Record_hosts_are_rejected_instead_of_silently_skipped()
     {
         Driver().RunGeneratorsAndUpdateCompilation(Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             [Diff(typeof(string))] public partial record Comparisons;
             """), out _, out var diagnostics, TestContext.Current.CancellationToken);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF001");
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF001");
     }
 
     [Fact]
     public void Handles_null_and_shared_reference_models()
     {
         Assert.Empty(Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(string Name);
             [Diff(typeof(Model))] public static partial class Comparisons;
             public static class Scenario
@@ -106,7 +106,7 @@ public class GeneratorTests
             }
             """));
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(string Name);
             [Diff(typeof(Model))] public static partial class Comparisons;
             public static class Scenario { public static object Run() => Comparisons.Diff((Model?)null, new Model("new")); }
@@ -120,7 +120,7 @@ public class GeneratorTests
     public void Compares_concrete_base_and_most_specific_derived_instances()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Base(int Value);
             public record AChild(int Value, int ChildValue) : Base(Value);
             public record ZGrandchild(int Value, int ChildValue, int Extra) : AChild(Value, ChildValue);
@@ -139,7 +139,7 @@ public class GeneratorTests
     public void Dispatches_interface_implementations_and_inherits_ignored_properties()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public interface IEntity { int Version { get; } }
             public record Entity(int Version, string Name) : IEntity;
             [Diff(typeof(IEntity), nameof(IEntity.Version))] public static partial class Comparisons;
@@ -152,7 +152,7 @@ public class GeneratorTests
     public void Atomic_interface_configuration_preserves_value_granularity()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public interface IId { int Value { get; } }
             public record Id(int Value) : IId;
             public record Model(Id Id);
@@ -166,7 +166,7 @@ public class GeneratorTests
     public void Custom_comparisons_in_other_partial_declarations_are_used_for_collection_elements()
     {
         Assert.Empty(Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System;
             using System.Collections.Immutable;
             public record Model(string[] Names);
@@ -184,7 +184,7 @@ public class GeneratorTests
     public void Ignores_inaccessible_getters_and_indexers_and_escapes_identifiers()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public class Model
             {
                 public string @event { get; init; } = "";
@@ -202,7 +202,7 @@ public class GeneratorTests
     public void Uses_semantic_attribute_arguments_and_ignores_nested_paths()
     {
         Assert.Empty(Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(int Value, Model? Child);
             public static class Names { public const string Ignored = nameof(Model.Value); }
             [Diff(typeToDiff: typeof(Model), propertiesToIgnore: new[] { Names.Ignored })] public static partial class Comparisons;
@@ -218,7 +218,7 @@ public class GeneratorTests
     public void Compares_immutable_collections_including_default_arrays()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Immutable;
             public record Item(string Name);
             public record Model(ImmutableArray<Item> Items, ImmutableArray<int> Numbers, ImmutableDictionary<string, Item> Entries);
@@ -237,7 +237,7 @@ public class GeneratorTests
     public void Closed_generic_nullable_and_value_types_compile()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System;
             using System.Collections.Generic;
             public record Box<T>(T Value);
@@ -256,21 +256,21 @@ public class GeneratorTests
     public void File_local_hosts_have_an_actionable_diagnostic()
     {
         Driver().RunGeneratorsAndUpdateCompilation(Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             [Diff(typeof(string))] file static partial class Comparisons;
             """), out _, out var diagnostics, TestContext.Current.CancellationToken);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF001");
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF001");
     }
 
     [Theory]
-    [InlineData("public record Model<T>(T Value);", "typeof(Model<>)", "ESDIFF002")]
-    [InlineData("public ref struct Model { }", "typeof(Model)", "ESDIFF002")]
-    [InlineData("public record Model(int Value);", "typeof(Model)", "ESDIFF003")]
+    [InlineData("public record Model<T>(T Value);", "typeof(Model<>)", "SDIFF002")]
+    [InlineData("public ref struct Model { }", "typeof(Model)", "SDIFF002")]
+    [InlineData("public record Model(int Value);", "typeof(Model)", "SDIFF003")]
     public void Unsupported_models_and_invalid_custom_methods_have_diagnostics(string model, string type, string expected)
     {
-        var custom = expected == "ESDIFF003" ? "public static int Diff(Model oldValue, Model newValue) => 0;" : "";
+        var custom = expected == "SDIFF003" ? "public static int Diff(Model oldValue, Model newValue) => 0;" : "";
         Driver().RunGeneratorsAndUpdateCompilation(Compilation($$"""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             {{model}}
             [Diff({{type}})] public static partial class Comparisons { {{custom}} }
             """), out _, out var diagnostics, TestContext.Current.CancellationToken);
@@ -278,7 +278,7 @@ public class GeneratorTests
     }
 
     const string Lines = """
-        using EventSourcing.Diff;
+        using Bluehands.StructuralDiff;
         using System.Collections.Generic;
         using System.Collections.Immutable;
         public record Line(int Id, int Quantity);
@@ -296,7 +296,7 @@ public class GeneratorTests
     public void Framework_types_are_compared_by_equality_without_walking_their_members()
     {
         const string source = """
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System;
             using System.Globalization;
             using System.Text;
@@ -349,7 +349,7 @@ public class GeneratorTests
     public void Idictionary_properties_are_compared_by_key()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public record Model(IDictionary<string, int> Map);
             [Diff(typeof(Model))] public static partial class Comparisons;
@@ -366,7 +366,7 @@ public class GeneratorTests
     public void Nullable_immutable_arrays_are_compared_by_content()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Immutable;
             public record Model(ImmutableArray<int>? Numbers);
             [Diff(typeof(Model))] public static partial class Comparisons;
@@ -401,7 +401,7 @@ public class GeneratorTests
     public void MatchBy_declared_on_a_base_interface_applies_to_polymorphic_lists()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public interface IHasId { int Id { get; } }
             public record A(int Id, string Name) : IHasId;
@@ -420,7 +420,7 @@ public class GeneratorTests
     public void MatchBy_uses_custom_element_comparisons_for_matched_pairs()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             using System.Collections.Immutable;
             public record Line(int Id, int Quantity);
@@ -455,7 +455,7 @@ public class GeneratorTests
     public void MatchBy_supports_nullable_value_and_reference_keys()
     {
         const string model = """
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public record Row(int? Id, string? Code, int Value);
             public record Model(List<Row> ById, List<Row> ByCode);
@@ -467,18 +467,112 @@ public class GeneratorTests
         Assert.Equal(["Changed ByCode[a].Value"], Describe(Run(model.Replace("[Diff(typeof(Model))]", "[Diff(typeof(Model)), Diff(typeof(Row), MatchBy = nameof(Row.Code))]") + """
             public static class Scenario { public static object Run() => Comparisons.Diff(new Model([], [new(1, "a", 1)]), new Model([], [new(1, "a", 2)])); }
             """)));
-        var exception = Assert.Throws<System.Reflection.TargetInvocationException>(() => Run(model.Replace("[Diff(typeof(Model))]", "[Diff(typeof(Model)), Diff(typeof(Row), MatchBy = nameof(Row.Id))]") + """
-            public static class Scenario { public static object Run() => Comparisons.Diff(new Model([new(null, "a", 1)], []), new Model([], [])); }
+        Assert.Equal("Removed ById[0]|NullKey ById", Invoke(model.Replace("[Diff(typeof(Model))]", "[Diff(typeof(Model)), Diff(typeof(Row), MatchBy = nameof(Row.Id))]") + """
+            public static class Scenario
+            {
+                public static object Run()
+                {
+                    var fallbacks = new List<DiffFallback>();
+                    var differences = Comparisons.Diff(new Model([new(null, "a", 1)], []), new Model([], []), null, new DiffSettings { OnFallback = fallbacks.Add });
+                    var text = "";
+                    foreach (var d in differences) text += $"{d.Kind} {d.PropertyPath}";
+                    foreach (var f in fallbacks) text += $"|{f.Reason} {f.Path}";
+                    return text;
+                }
+            }
             """));
-        Assert.IsType<InvalidOperationException>(exception.InnerException);
-        Assert.Contains("ById", exception.InnerException.Message);
+    }
+
+    [Fact]
+    public void Unknown_runtime_subtypes_report_a_fallback_and_are_compared_with_Equals()
+    {
+        Assert.Equal("0|Changed Item|1|3|UnknownSubtype|Item|True|Item", Invoke("""
+            using Bluehands.StructuralDiff;
+            using System.Collections.Generic;
+            public record Base(int Value);
+            public static class Hidden
+            {
+                sealed record Secret(int Value, string Extra) : Base(Value);
+                public static Base Make(string extra) => new Secret(1, extra);
+            }
+            public record Model(Base Item);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run()
+                {
+                    var fallbacks = new List<DiffFallback>();
+                    var settings = new DiffSettings { OnFallback = fallbacks.Add };
+                    var same = Comparisons.Diff(new Model(Hidden.Make("a")), new Model(Hidden.Make("a")), null, settings);
+                    var changed = Comparisons.Diff(new Model(Hidden.Make("a")), new Model(Hidden.Make("b")), null, settings);
+                    var silent = Comparisons.Diff(new Model(Hidden.Make("a")), new Model(Hidden.Make("b"))).Length;
+                    var has = Comparisons.HasDifferences(new Model(Hidden.Make("a")), new Model(Hidden.Make("b")), settings);
+                    return $"{same.Length}|{changed[0].Kind} {changed[0].PropertyPath}|{silent}|{fallbacks.Count}|{fallbacks[0].Reason}|{fallbacks[0].Path}|{has}|{fallbacks[2].Path}";
+                }
+            }
+            """));
+    }
+
+    [Fact]
+    public void Generated_unknown_subtype_branch_delegates_to_the_collector_without_throwing()
+    {
+        var generated = Generate("""
+            using Bluehands.StructuralDiff;
+            public record Base(int Value);
+            [Diff(typeof(Base))] public static partial class Comparisons;
+            """).SyntaxTrees.Single(t => t.FilePath.EndsWith(".Diff.g.cs")).ToString();
+        Assert.Contains("if (oldValue.GetType() != typeof(global::Base)) { collector.UnknownSubtype(oldValue, newValue); return; }", generated);
+        Assert.DoesNotContain("NotSupportedException", generated);
+    }
+
+    const string KeyedRowModel = """
+        using Bluehands.StructuralDiff;
+        using System;
+        using System.Collections.Generic;
+        public record Row(string? Code, int Value);
+        public record Model(List<Row?> Rows);
+        [Diff(typeof(Model)), Diff(typeof(Row), MatchBy = nameof(Row.Code))] public static partial class Comparisons;
+        public static class Scenario
+        {
+            public static object Run()
+            {
+                var lists = new List<Row?>[]
+                {
+                    [new("a", 1), new("b", 2)], [new("b", 2), new("a", 1)], [new("a", 1), new("a", 2)], [new("a", 1), null], [new(null, 1)],
+                    [new("a", 1), new("b", 3)], [], [new("a", 1)], [new("c", 1), new("c", 1), new("a", 1)],
+                };
+                var values = new List<Model?> { null };
+                foreach (var list in lists) values.Add(new Model(list));
+                var mismatches = new List<string>();
+                int fallbackCalls = 0, different = 0;
+                var settings = new DiffSettings { OnFallback = _ => fallbackCalls++ };
+                for (var i = 0; i < values.Count; i++)
+                    for (var j = 0; j < values.Count; j++)
+                    {
+                        var diff = Comparisons.Diff(values[i], values[j], null, settings);
+                        var has = Comparisons.HasDifferences(values[i], values[j], settings);
+                        if (has == diff.IsEmpty) mismatches.Add($"{i}:{j}");
+                        if (!diff.IsEmpty) different++;
+                    }
+                return $"{string.Join(",", mismatches)}|{(fallbackCalls > 0 ? "fallbacks" : "none")}|{different}";
+            }
+        }
+        """;
+
+    [Fact]
+    public void HasDifferences_matches_Diff_for_invalid_keyed_data()
+    {
+        var parts = ((string)Invoke(KeyedRowModel)).Split('|');
+        Assert.Equal("", parts[0]);
+        Assert.Equal("fallbacks", parts[1]);
+        Assert.True(int.Parse(parts[2]) > 40);
     }
 
     [Fact]
     public void MatchBy_works_with_explicit_interface_implementations()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public interface IEntity { int Id { get; } }
             public record Item(int Value) : IEntity { int IEntity.Id => Value / 10; public int Size { get; init; } }
@@ -497,12 +591,12 @@ public class GeneratorTests
     public void Invalid_MatchBy_properties_are_rejected(string matchBy)
     {
         var diagnostics = Diagnose($$"""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public class Entry { public List<int> Tags { get; } = []; public int Secret { private get; set; } public int this[int i] => i; }
             [Diff(typeof(Entry), MatchBy = "{{matchBy}}")] public static partial class Comparisons;
             """, out _);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF006" && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF006" && d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
@@ -512,19 +606,19 @@ public class GeneratorTests
             {{Lines}}
             [Diff(typeof(Line), MatchBy = "Id"), Diff(typeof(Line), MatchBy = "Quantity")] public static partial class Comparisons;
             """, out _);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF007");
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF007");
     }
 
     [Fact]
     public void Ambiguous_interface_properties_are_reported_and_can_be_ignored_or_redeclared()
     {
         const string model = """
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public interface IA { int X { get; } }
             public interface IB { string X { get; } }
             """;
         var diagnostics = Diagnose(model + "public interface IC : IA, IB { } [Diff(typeof(IC))] public static partial class Comparisons;", out var output);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF004");
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF004");
         Assert.DoesNotContain(output.GetDiagnostics(TestContext.Current.CancellationToken), d => d.Id == "CS0229");
         Generate(model + "public interface IC : IA, IB { } [Diff(typeof(IC), nameof(IA.X))] public static partial class Comparisons;");
         Generate(model + "public interface IC : IA, IB { new int X { get; } } [Diff(typeof(IC))] public static partial class Comparisons;");
@@ -534,12 +628,12 @@ public class GeneratorTests
     public void Unsupported_types_report_the_path_and_the_attribute()
     {
         const string source = """
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Settings(dynamic Value);
             public record Customer(Settings Settings);
             [Diff(typeof(Customer))] public static partial class Comparisons;
             """;
-        var diagnostic = Assert.Single(Diagnose(source, out _), d => d.Id == "ESDIFF002");
+        var diagnostic = Assert.Single(Diagnose(source, out _), d => d.Id == "SDIFF002");
         Assert.Contains("reached via 'Customer.Settings.Value'", diagnostic.GetMessage());
         Assert.Contains("TreatAsValue", diagnostic.GetMessage());
         Assert.Equal("Diff(typeof(Customer))", source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length));
@@ -549,18 +643,18 @@ public class GeneratorTests
     public void Unknown_ignored_properties_produce_a_warning()
     {
         var diagnostics = Diagnose("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Model(int Name);
             [Diff(typeof(Model), "Nmae")] public static partial class Comparisons;
             """, out _);
-        Assert.Contains(diagnostics, d => d.Id == "ESDIFF005" && d.Severity == DiagnosticSeverity.Warning);
+        Assert.Contains(diagnostics, d => d.Id == "SDIFF005" && d.Severity == DiagnosticSeverity.Warning);
     }
 
     [Fact]
     public void Keyword_namespaces_are_escaped()
     {
         Assert.Equal(["Changed V"], Describe(Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             namespace @event { public record Model(int V); [Diff(typeof(Model))] public static partial class Comparisons; }
             public static class Scenario { public static object Run() => @event.Comparisons.Diff(new @event.Model(1), new @event.Model(2)); }
             """)));
@@ -570,7 +664,7 @@ public class GeneratorTests
     public void Hint_names_are_readable_and_distinct_for_case_variants()
     {
         var result = Driver().RunGenerators(Compilation("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             namespace A
             {
                 public record Model(int V);
@@ -585,7 +679,7 @@ public class GeneratorTests
     }
 
     const string RichModel = """
-        using EventSourcing.Diff;
+        using Bluehands.StructuralDiff;
         using System;
         using System.Collections.Generic;
         using System.Collections.Immutable;
@@ -631,6 +725,10 @@ public class GeneratorTests
                     b with { Open = new Dictionary<string, Leaf>() }, b with { Open = new Dictionary<string, Leaf> { ["k"] = new("a", 5) } },
                     b with { Tags = ["x"] }, b with { Tags = ["y", "x"] }, b with { Lines = [new(2, 2), new(1, 1)] },
                     b with { Lines = [new(1, 1), new(2, 3)] }, b with { Lines = default }, b with { Lines = [] },
+                    b with { Lines = [new(1, 1), new(1, 2)] }, b with { Lines = [new(2, 2), new(2, 2), new(1, 1)] }, b with { Lines = [new(1, 1), null!] },
+                    b with { Counts = new(StringComparer.OrdinalIgnoreCase) { ["k"] = 1 } }, b with { Counts = new(StringComparer.OrdinalIgnoreCase) { ["K"] = 1 } },
+                    b with { Map = ImmutableDictionary.Create<string, Leaf>(StringComparer.OrdinalIgnoreCase).Add("K", new("a", 1)) },
+                    b with { Map = ImmutableDictionary.Create<string, Leaf>(StringComparer.OrdinalIgnoreCase).Add("k", new("a", 2)) },
                 };
                 var P = PropertyPath.Empty;
                 var settings = new DiffSettings?[]
@@ -672,7 +770,7 @@ public class GeneratorTests
     public void HasDifferences_stops_at_the_first_difference()
     {
         Assert.Equal("True0|True1|2", Invoke("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Immutable;
             public record Tag(string Value);
             public record Model(int First, Tag Second, Tag Third);
@@ -709,7 +807,7 @@ public class GeneratorTests
     public void HasDifferences_honors_ignored_paths()
     {
         Assert.Equal("False,False,True,True,True", Invoke("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public record Leaf(int Value);
             public record Model(int A, Leaf B, Leaf[] C);
             [Diff(typeof(Model))] public static partial class Comparisons;
@@ -736,7 +834,7 @@ public class GeneratorTests
     public void HasDifferences_handles_null_and_runtime_type_transitions()
     {
         Assert.Equal("False,True,True,False,True,True", Invoke("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             public abstract record Shape(int Id);
             public record Circle(int Id, int Radius) : Shape(Id);
             public record Square(int Id, int Side) : Shape(Id);
@@ -787,7 +885,7 @@ public class GeneratorTests
     }
 
     const string ExtensionModel = """
-        using EventSourcing.Diff;
+        using Bluehands.StructuralDiff;
         public record Leaf(string Name);
         public readonly record struct Point(int X);
         public abstract record Shape(int Id);
@@ -828,7 +926,7 @@ public class GeneratorTests
     public void Unchanged_states_are_compared_without_allocations()
     {
         var deltas = (long[])Invoke("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System;
             using System.Collections.Generic;
             using System.Collections.Immutable;
@@ -880,7 +978,7 @@ public class GeneratorTests
     public void Mixed_nullable_generic_usages_compile_and_compare_correctly()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             using System.Collections.Immutable;
             public record Leaf(string Name);
@@ -911,7 +1009,7 @@ public class GeneratorTests
     public void Mixed_nullable_generic_usages_across_properties_of_different_models_compile()
     {
         Assert.NotEmpty(Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public record Leaf(string Name);
             public record Box<T>(T Value);
@@ -932,7 +1030,7 @@ public class GeneratorTests
     public void Nullable_oblivious_models_compile_and_compare()
     {
         var differences = Run("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             #nullable disable
             public record Leaf(string Name);
@@ -956,7 +1054,7 @@ public class GeneratorTests
     public void Consistently_annotated_models_do_not_suppress_nullable_warnings()
     {
         var generated = Generate("""
-            using EventSourcing.Diff;
+            using Bluehands.StructuralDiff;
             using System.Collections.Generic;
             public record Box<T>(T Value);
             public record Model(Box<string?> A, Box<string?> B, List<Box<string?>?> C);

@@ -2,7 +2,7 @@
 
 Status: open. Completed items are in `../done/diff-improvements.md`.
 
-Scope: evolve `Bluehands.EventSourcing.Diff`. Prioritize predictable collection semantics and correctness over adding options. Keep ordered comparisons as the default.
+Scope: evolve `Bluehands.StructuralDiff`. Prioritize predictable collection semantics and correctness over adding options. Keep ordered comparisons as the default.
 
 ## 1. Unordered comparison for atomic lists
 
@@ -36,11 +36,11 @@ Generated call sites already skip ignored paths before invoking custom code. Add
 
 ## 3. Keyed lists without dictionaries for equal states
 
-Equal but separately built keyed lists still build two key lookups (~10 KB per call for 50 elements, see `src/EventSourcing.Diff.Benchmarks/README.md`). Possible follow-up: when both sides are lists of the same length, first try matching elements by position (same key at the same index) and fall back to the lookups only when the order or keys differ. Duplicate-key validation must stay defined (document if it is skipped, as for identical lists). Do this only if replay states rebuild keyed lists often.
+Equal but separately built keyed lists still build two key lookups (~10 KB per call for 50 elements, see `src/Bluehands.StructuralDiff.Benchmarks/README.md`). Possible follow-up: when both sides are lists of the same length, first try matching elements by position (same key at the same index) and fall back to the lookups only when the order or keys differ. Duplicate-key validation must stay defined (document if it is skipped, as for identical lists). Do this only if replay states rebuild keyed lists often.
 
 ## Delivery notes
 
-For each increment, run the focused tests, build the solution, and verify the packed package in the existing multi-assembly consumer smoke check. Keep technical documentation in `src/EventSourcing.Diff/README.md`.
+For each increment, run the focused tests, build the solution, and verify the packed package in the existing multi-assembly consumer smoke check. Keep technical documentation in `src/Bluehands.StructuralDiff/README.md`.
 
 ## Deferred work
 

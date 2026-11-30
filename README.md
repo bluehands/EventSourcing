@@ -110,7 +110,7 @@ Your are basically free to model a command layer (or not) on top of your event s
 
 ## Model comparisons
 
-[Bluehands.EventSourcing.Diff](src/EventSourcing.Diff/README.md) provides source-generated comparisons of immutable models with typed property paths and old/new values. It can be used independently of the event store and command layer.
+[Bluehands.StructuralDiff](src/Bluehands.StructuralDiff/README.md) provides source-generated comparisons of immutable models with typed property paths and old/new values. It is a standalone package from this repository and does not depend on the event store or command layer.
 
 ## Projections
 

@@ -11,7 +11,7 @@
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\EventSourcing.Diff\EventSourcing.Diff.csproj" />
-    <ProjectReference Include="..\EventSourcing.Diff.SourceGenerator\EventSourcing.Diff.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Bluehands.StructuralDiff\Bluehands.StructuralDiff.csproj" />
+    <ProjectReference Include="..\Bluehands.StructuralDiff.SourceGenerator\Bluehands.StructuralDiff.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
