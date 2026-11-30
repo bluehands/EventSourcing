@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Aspire.AppHost.Sdk" Version="13.6.3" />
+  <Sdk Name="Aspire.AppHost.Sdk" Version="17.0.0" />
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,9 +9,6 @@
     <SignAssembly>false</SignAssembly>
     <IsPackable>false</IsPackable>
     <UserSecretsId>EventSourcing-Playground-Meetup-AppHost</UserSecretsId>
-    <!-- Keep dotnet run self-contained through NuGet-restored orchestration tools. -->
-    <AspireUseCliBundle>false</AspireUseCliBundle>
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
