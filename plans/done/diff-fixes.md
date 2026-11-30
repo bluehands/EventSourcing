@@ -138,7 +138,7 @@ Tests: `SDIFF002` message contains the via-path; `SDIFF005` warning for `"Nmae"`
 
 - `Test-Package.ps1`: assert `lib/net10.0/Bluehands.StructuralDiff.xml` is packed; the consumer (TreatWarningsAsErrors) adds a model with `Exception`, `HashSet<string>` and a `MatchBy` keyed list, and checks `Kind` values.
 - `src/Bluehands.StructuralDiff/README.md`: update comparison contract (framework types, sets, `IDictionary`, nullable structs, keyed matching, `Kind`), diagnostics table (`SDIFF001`–`SDIFF007`), remove the "missing entry vs null value is ambiguous" caveat, document remaining limitations (dictionary comparer asymmetry, record structs not traversed, subtypes from other assemblies throw, set elements are not traversed, keyed collections ignore order).
-- `ai-plans/diff-improvements.md` (now split into `done/` and `open/`): mark items 2, 3 and the implemented parts of 4 as done; note sets are handled via `SetEquals`.
+- `plans/diff-improvements.md` (now split into `done/` and `open/`): mark items 2, 3 and the implemented parts of 4 as done; note sets are handled via `SetEquals`.
 
 ## Verification (after every step)
 

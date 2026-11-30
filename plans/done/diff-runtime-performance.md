@@ -93,7 +93,7 @@ Paths are only needed when a difference is recorded, a custom comparison is call
 ### 7. Docs (done)
 
 - **`src/Bluehands.StructuralDiff/README.md`:** document `HasDifferences` and its contract, the extension-method usage (`old.Diff(new)`, `old.HasDifferences(new)`), plus the performance notes "unchanged parts that are the same reference are skipped" and "paths are built only for differences".
-- **`ai-plans/diff-improvements.md`** (now `done/diff-improvements.md`): mark item 5 as replaced by this plan.
+- **`plans/diff-improvements.md`** (now `done/diff-improvements.md`): mark item 5 as replaced by this plan.
 - **`Test-Package.ps1`:** extend it with one `HasDifferences` check.
 
 ## Tests
