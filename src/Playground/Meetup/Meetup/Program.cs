@@ -37,7 +37,8 @@ public static class Program
         });
 
 		services
-            .AddInitializer<TalksProjection>(serviceLifetime: ServiceLifetime.Singleton, asSelf: true);
+            .AddInitializer<TalksProjection>(serviceLifetime: ServiceLifetime.Singleton, asSelf: true)
+            .AddInitializer<TalkHistory>(serviceLifetime: ServiceLifetime.Singleton, asSelf: true);
 
         services.AddGraphQLApi();
 

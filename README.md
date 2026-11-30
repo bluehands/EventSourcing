@@ -110,6 +110,10 @@ Your are basically free to model a command layer (or not) on top of your event s
 The principles behind events, commands and projections are summarized in the [event sourcing constitution](constitution_eventsourcing.md). It is a good starting point for your own team and AI coding agents. For example, read the outcome of a command from the affected projections, never from `CommandProcessed` events.
 
 
+## Model comparisons
+
+[Bluehands.StructuralDiff](src/Bluehands.StructuralDiff/README.md) provides source-generated comparisons of immutable models with typed property paths and old/new values. It is a standalone package from this repository and does not depend on the event store or command layer.
+
 ## Projections
 
 As for the command layer you are basically free to build your projections the way you want. Just use the event stream to subscribe to events and apply them to your state objects.

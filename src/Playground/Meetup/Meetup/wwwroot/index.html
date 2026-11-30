@@ -78,6 +78,35 @@
   }
 }</code></pre>
         </section>
+        <section aria-labelledby="diff">
+            <h2 id="diff">5. See what actually changed</h2>
+            <p>The event states the intent, the diff shows what actually changed in the read model. Create a talk with <code>maxAttendees: 2</code>, register Alex, Bea and Chris (Chris is on the wait list), then cancel Alex. The history shows <code>Attendees[Alex]</code> as removed and <code>Attendees[Chris].IsOnWaitList</code> changing from true to false. Updating the talk reports <code>Title</code> and <code>MaxAttendees</code> changes (and wait list changes). History is kept in memory and rebuilt (diffs recomputed) on every replay.</p>
+            <pre><code>mutation Cancel {
+  cancelRegistration(talkId: "YOUR_TALK_ID", name: "Alex")
+}
+
+mutation Update {
+  updateTalk(talkId: "YOUR_TALK_ID", title: "Event sourcing v2", maxAttendees: 1) {
+    id
+    title
+  }
+}
+
+query History {
+  talkHistory(talkId: "YOUR_TALK_ID") {
+    position
+    eventType
+    changes { path kind oldValue newValue }
+  }
+}
+
+subscription WatchDiffs {
+  onTalkDiff(talkId: "YOUR_TALK_ID") {
+    title
+    entry { eventType changes { path kind oldValue newValue } }
+  }
+}</code></pre>
+        </section>
     </main>
 </body>
 </html>

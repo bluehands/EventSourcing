@@ -1,0 +1,151 @@
+#nullable enable
+abstract Bluehands.StructuralDiff.PathSegment.<Clone>$() -> Bluehands.StructuralDiff.PathSegment!
+Bluehands.StructuralDiff.DiffAttribute
+Bluehands.StructuralDiff.DiffAttribute.DiffAttribute(System.Type! typeToDiff, params string![]! propertiesToIgnore) -> void
+Bluehands.StructuralDiff.DiffAttribute.MatchBy.get -> string?
+Bluehands.StructuralDiff.DiffAttribute.MatchBy.set -> void
+Bluehands.StructuralDiff.DiffAttribute.PropertiesToIgnore.get -> string![]!
+Bluehands.StructuralDiff.DiffAttribute.TreatAsValue.get -> bool
+Bluehands.StructuralDiff.DiffAttribute.TreatAsValue.set -> void
+Bluehands.StructuralDiff.DiffAttribute.TypeToDiff.get -> System.Type!
+Bluehands.StructuralDiff.DiffCollector
+Bluehands.StructuralDiff.DiffCollector.Added(object? value) -> void
+Bluehands.StructuralDiff.DiffCollector.AddRange(System.Collections.Immutable.ImmutableArray<Bluehands.StructuralDiff.Difference!> differences) -> void
+Bluehands.StructuralDiff.DiffCollector.Array<T>(System.Collections.Immutable.ImmutableArray<T> oldValue, System.Collections.Immutable.ImmutableArray<T> newValue, Bluehands.StructuralDiff.DiffWalk<T>! walk, bool atomicElements) -> void
+Bluehands.StructuralDiff.DiffCollector.Array<T>(T[]? oldValue, T[]? newValue, Bluehands.StructuralDiff.DiffWalk<T>! walk, bool atomicElements) -> void
+Bluehands.StructuralDiff.DiffCollector.Changed(object? oldValue, object? newValue) -> void
+Bluehands.StructuralDiff.DiffCollector.Changed<T>(string! property, T oldValue, T newValue) -> void
+Bluehands.StructuralDiff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.Dictionary<TKey, TValue>? oldValue, System.Collections.Generic.Dictionary<TKey, TValue>? newValue, Bluehands.StructuralDiff.DiffWalk<TValue>! walk) -> void
+Bluehands.StructuralDiff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.IDictionary<TKey, TValue>? oldValue, System.Collections.Generic.IDictionary<TKey, TValue>? newValue, Bluehands.StructuralDiff.DiffWalk<TValue>! walk) -> void
+Bluehands.StructuralDiff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? oldValue, System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>? newValue, Bluehands.StructuralDiff.DiffWalk<TValue>! walk) -> void
+Bluehands.StructuralDiff.DiffCollector.Dictionary<TKey, TValue>(System.Collections.Immutable.ImmutableDictionary<TKey, TValue>? oldValue, System.Collections.Immutable.ImmutableDictionary<TKey, TValue>? newValue, Bluehands.StructuralDiff.DiffWalk<TValue>! walk) -> void
+Bluehands.StructuralDiff.DiffCollector.Enter(string! property) -> bool
+Bluehands.StructuralDiff.DiffCollector.EnterIndex(int index) -> bool
+Bluehands.StructuralDiff.DiffCollector.EnterKey(object! key) -> bool
+Bluehands.StructuralDiff.DiffCollector.Enumerable<T>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue, Bluehands.StructuralDiff.DiffWalk<T>! walk, bool atomicElements) -> void
+Bluehands.StructuralDiff.DiffCollector.Exit() -> void
+Bluehands.StructuralDiff.DiffCollector.Keyed<T, TKey>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue, System.Func<T, TKey>! key, Bluehands.StructuralDiff.DiffWalk<T>! walk) -> void
+Bluehands.StructuralDiff.DiffCollector.List<T>(System.Collections.Generic.IReadOnlyList<T>? oldValue, System.Collections.Generic.IReadOnlyList<T>? newValue, Bluehands.StructuralDiff.DiffWalk<T>! walk, bool atomicElements) -> void
+Bluehands.StructuralDiff.DiffCollector.Path.get -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.DiffCollector.Removed(object? value) -> void
+Bluehands.StructuralDiff.DiffCollector.Set<T>(System.Collections.Generic.IReadOnlySet<T>? oldValue, System.Collections.Generic.IReadOnlySet<T>? newValue) -> void
+Bluehands.StructuralDiff.DiffCollector.Set<T>(System.Collections.Generic.ISet<T>? oldValue, System.Collections.Generic.ISet<T>? newValue) -> void
+Bluehands.StructuralDiff.DiffCollector.Settings.get -> Bluehands.StructuralDiff.DiffSettings?
+Bluehands.StructuralDiff.DiffCollector.Stopped.get -> bool
+Bluehands.StructuralDiff.DiffCollector.UnknownSubtype(object? oldValue, object? newValue) -> void
+Bluehands.StructuralDiff.DiffFallback
+Bluehands.StructuralDiff.DiffFallback.<Clone>$() -> Bluehands.StructuralDiff.DiffFallback!
+Bluehands.StructuralDiff.DiffFallback.Deconstruct(out Bluehands.StructuralDiff.PropertyPath! Path, out Bluehands.StructuralDiff.DiffFallbackReason Reason, out string! Message) -> void
+Bluehands.StructuralDiff.DiffFallback.DiffFallback(Bluehands.StructuralDiff.PropertyPath! Path, Bluehands.StructuralDiff.DiffFallbackReason Reason, string! Message) -> void
+Bluehands.StructuralDiff.DiffFallback.Equals(Bluehands.StructuralDiff.DiffFallback? other) -> bool
+Bluehands.StructuralDiff.DiffFallback.Message.get -> string!
+Bluehands.StructuralDiff.DiffFallback.Message.init -> void
+Bluehands.StructuralDiff.DiffFallback.Path.get -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.DiffFallback.Path.init -> void
+Bluehands.StructuralDiff.DiffFallback.Reason.get -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallback.Reason.init -> void
+Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallbackReason.DuplicateKey = 0 -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallbackReason.KeyComparerMismatch = 3 -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallbackReason.NullElement = 2 -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallbackReason.NullKey = 1 -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffFallbackReason.UnknownSubtype = 4 -> Bluehands.StructuralDiff.DiffFallbackReason
+Bluehands.StructuralDiff.DiffSettings.OnFallback.get -> System.Action<Bluehands.StructuralDiff.DiffFallback!>?
+Bluehands.StructuralDiff.DiffSettings.OnFallback.init -> void
+override Bluehands.StructuralDiff.DiffFallback.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.DiffFallback.GetHashCode() -> int
+override Bluehands.StructuralDiff.DiffFallback.ToString() -> string!
+Bluehands.StructuralDiff.Difference
+Bluehands.StructuralDiff.Difference.<Clone>$() -> Bluehands.StructuralDiff.Difference!
+Bluehands.StructuralDiff.Difference.Deconstruct(out Bluehands.StructuralDiff.PropertyPath! PropertyPath, out object? OldValue, out object? NewValue, out Bluehands.StructuralDiff.DifferenceKind Kind) -> void
+Bluehands.StructuralDiff.Difference.Difference(Bluehands.StructuralDiff.PropertyPath! PropertyPath, object? OldValue, object? NewValue, Bluehands.StructuralDiff.DifferenceKind Kind = Bluehands.StructuralDiff.DifferenceKind.Changed) -> void
+Bluehands.StructuralDiff.Difference.Equals(Bluehands.StructuralDiff.Difference? other) -> bool
+Bluehands.StructuralDiff.Difference.Kind.get -> Bluehands.StructuralDiff.DifferenceKind
+Bluehands.StructuralDiff.Difference.Kind.init -> void
+Bluehands.StructuralDiff.Difference.NewValue.get -> object?
+Bluehands.StructuralDiff.Difference.NewValue.init -> void
+Bluehands.StructuralDiff.Difference.OldValue.get -> object?
+Bluehands.StructuralDiff.Difference.OldValue.init -> void
+Bluehands.StructuralDiff.Difference.PropertyPath.get -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.Difference.PropertyPath.init -> void
+Bluehands.StructuralDiff.DifferenceKind
+Bluehands.StructuralDiff.DifferenceKind.Added = 1 -> Bluehands.StructuralDiff.DifferenceKind
+Bluehands.StructuralDiff.DifferenceKind.Changed = 0 -> Bluehands.StructuralDiff.DifferenceKind
+Bluehands.StructuralDiff.DifferenceKind.Removed = 2 -> Bluehands.StructuralDiff.DifferenceKind
+Bluehands.StructuralDiff.DiffSettings
+Bluehands.StructuralDiff.DiffSettings.DiffSettings(System.Collections.Generic.IEnumerable<Bluehands.StructuralDiff.PropertyPath!>? pathsToIgnore = null) -> void
+Bluehands.StructuralDiff.DiffSettings.PathsToIgnore.get -> System.Collections.Immutable.ImmutableHashSet<Bluehands.StructuralDiff.PropertyPath!>!
+Bluehands.StructuralDiff.DiffWalk<T>
+Bluehands.StructuralDiff.PathSegment
+Bluehands.StructuralDiff.PathSegment.Index
+Bluehands.StructuralDiff.PathSegment.Index.Deconstruct(out int Value) -> void
+Bluehands.StructuralDiff.PathSegment.Index.Equals(Bluehands.StructuralDiff.PathSegment.Index? other) -> bool
+Bluehands.StructuralDiff.PathSegment.Index.Index(int Value) -> void
+Bluehands.StructuralDiff.PathSegment.Index.Value.get -> int
+Bluehands.StructuralDiff.PathSegment.Index.Value.init -> void
+Bluehands.StructuralDiff.PathSegment.Key
+Bluehands.StructuralDiff.PathSegment.Key.Deconstruct(out object! Value) -> void
+Bluehands.StructuralDiff.PathSegment.Key.Equals(Bluehands.StructuralDiff.PathSegment.Key? other) -> bool
+Bluehands.StructuralDiff.PathSegment.Key.Key(object! Value) -> void
+Bluehands.StructuralDiff.PathSegment.Key.Value.get -> object!
+Bluehands.StructuralDiff.PathSegment.Key.Value.init -> void
+Bluehands.StructuralDiff.PathSegment.PathSegment(Bluehands.StructuralDiff.PathSegment! original) -> void
+Bluehands.StructuralDiff.PathSegment.Property
+Bluehands.StructuralDiff.PathSegment.Property.Deconstruct(out string! Name) -> void
+Bluehands.StructuralDiff.PathSegment.Property.Equals(Bluehands.StructuralDiff.PathSegment.Property? other) -> bool
+Bluehands.StructuralDiff.PathSegment.Property.Name.get -> string!
+Bluehands.StructuralDiff.PathSegment.Property.Name.init -> void
+Bluehands.StructuralDiff.PathSegment.Property.Property(string! Name) -> void
+Bluehands.StructuralDiff.PropertyPath
+Bluehands.StructuralDiff.PropertyPath.Equals(Bluehands.StructuralDiff.PropertyPath? other) -> bool
+Bluehands.StructuralDiff.PropertyPath.Pop() -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.PropertyPath.Push(string! propertyName) -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.PropertyPath.PushIndex(int index) -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.PropertyPath.PushKey(object! key) -> Bluehands.StructuralDiff.PropertyPath!
+Bluehands.StructuralDiff.PropertyPath.Segments.get -> System.Collections.Immutable.ImmutableArray<Bluehands.StructuralDiff.PathSegment!>
+override Bluehands.StructuralDiff.Difference.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.Difference.GetHashCode() -> int
+override Bluehands.StructuralDiff.Difference.ToString() -> string!
+override Bluehands.StructuralDiff.PathSegment.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.PathSegment.GetHashCode() -> int
+override Bluehands.StructuralDiff.PathSegment.Index.<Clone>$() -> Bluehands.StructuralDiff.PathSegment.Index!
+override Bluehands.StructuralDiff.PathSegment.Index.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.PathSegment.Index.GetHashCode() -> int
+override Bluehands.StructuralDiff.PathSegment.Index.ToString() -> string!
+override Bluehands.StructuralDiff.PathSegment.Key.<Clone>$() -> Bluehands.StructuralDiff.PathSegment.Key!
+override Bluehands.StructuralDiff.PathSegment.Key.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.PathSegment.Key.GetHashCode() -> int
+override Bluehands.StructuralDiff.PathSegment.Key.ToString() -> string!
+override Bluehands.StructuralDiff.PathSegment.Property.<Clone>$() -> Bluehands.StructuralDiff.PathSegment.Property!
+override Bluehands.StructuralDiff.PathSegment.Property.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.PathSegment.Property.GetHashCode() -> int
+override Bluehands.StructuralDiff.PathSegment.Property.ToString() -> string!
+override Bluehands.StructuralDiff.PathSegment.ToString() -> string!
+override Bluehands.StructuralDiff.PropertyPath.Equals(object? obj) -> bool
+override Bluehands.StructuralDiff.PropertyPath.GetHashCode() -> int
+override Bluehands.StructuralDiff.PropertyPath.ToString() -> string!
+override sealed Bluehands.StructuralDiff.PathSegment.Index.Equals(Bluehands.StructuralDiff.PathSegment? other) -> bool
+override sealed Bluehands.StructuralDiff.PathSegment.Key.Equals(Bluehands.StructuralDiff.PathSegment? other) -> bool
+override sealed Bluehands.StructuralDiff.PathSegment.Property.Equals(Bluehands.StructuralDiff.PathSegment? other) -> bool
+static Bluehands.StructuralDiff.DiffCollector.Collect<T>(T oldValue, T newValue, Bluehands.StructuralDiff.PropertyPath? path, Bluehands.StructuralDiff.DiffSettings? settings, Bluehands.StructuralDiff.DiffWalk<T>! walk) -> System.Collections.Immutable.ImmutableArray<Bluehands.StructuralDiff.Difference!>
+static Bluehands.StructuralDiff.DiffCollector.HasDifferences<T>(T oldValue, T newValue, Bluehands.StructuralDiff.PropertyPath? path, Bluehands.StructuralDiff.DiffSettings? settings, Bluehands.StructuralDiff.DiffWalk<T>! walk) -> bool
+static Bluehands.StructuralDiff.DiffFallback.operator !=(Bluehands.StructuralDiff.DiffFallback? left, Bluehands.StructuralDiff.DiffFallback? right) -> bool
+static Bluehands.StructuralDiff.DiffFallback.operator ==(Bluehands.StructuralDiff.DiffFallback? left, Bluehands.StructuralDiff.DiffFallback? right) -> bool
+static Bluehands.StructuralDiff.Difference.Added(Bluehands.StructuralDiff.PropertyPath! path, object? value) -> Bluehands.StructuralDiff.Difference!
+static Bluehands.StructuralDiff.Difference.Changed(Bluehands.StructuralDiff.PropertyPath! path, object? oldValue, object? newValue) -> Bluehands.StructuralDiff.Difference!
+static Bluehands.StructuralDiff.Difference.operator !=(Bluehands.StructuralDiff.Difference? left, Bluehands.StructuralDiff.Difference? right) -> bool
+static Bluehands.StructuralDiff.Difference.operator ==(Bluehands.StructuralDiff.Difference? left, Bluehands.StructuralDiff.Difference? right) -> bool
+static Bluehands.StructuralDiff.Difference.Removed(Bluehands.StructuralDiff.PropertyPath! path, object? value) -> Bluehands.StructuralDiff.Difference!
+static Bluehands.StructuralDiff.PathSegment.Index.operator !=(Bluehands.StructuralDiff.PathSegment.Index? left, Bluehands.StructuralDiff.PathSegment.Index? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.Index.operator ==(Bluehands.StructuralDiff.PathSegment.Index? left, Bluehands.StructuralDiff.PathSegment.Index? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.Key.operator !=(Bluehands.StructuralDiff.PathSegment.Key? left, Bluehands.StructuralDiff.PathSegment.Key? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.Key.operator ==(Bluehands.StructuralDiff.PathSegment.Key? left, Bluehands.StructuralDiff.PathSegment.Key? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.operator !=(Bluehands.StructuralDiff.PathSegment? left, Bluehands.StructuralDiff.PathSegment? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.operator ==(Bluehands.StructuralDiff.PathSegment? left, Bluehands.StructuralDiff.PathSegment? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.Property.operator !=(Bluehands.StructuralDiff.PathSegment.Property? left, Bluehands.StructuralDiff.PathSegment.Property? right) -> bool
+static Bluehands.StructuralDiff.PathSegment.Property.operator ==(Bluehands.StructuralDiff.PathSegment.Property? left, Bluehands.StructuralDiff.PathSegment.Property? right) -> bool
+static Bluehands.StructuralDiff.PropertyPath.Empty.get -> Bluehands.StructuralDiff.PropertyPath!
+virtual Bluehands.StructuralDiff.DiffWalk<T>.Invoke(T oldValue, T newValue, Bluehands.StructuralDiff.DiffCollector! collector) -> void
+virtual Bluehands.StructuralDiff.PathSegment.EqualityContract.get -> System.Type!
+virtual Bluehands.StructuralDiff.PathSegment.Equals(Bluehands.StructuralDiff.PathSegment? other) -> bool
+virtual Bluehands.StructuralDiff.PathSegment.PrintMembers(System.Text.StringBuilder! builder) -> bool

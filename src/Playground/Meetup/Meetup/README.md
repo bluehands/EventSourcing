@@ -137,3 +137,52 @@ subscription {
   }
 }
 ```
+
+### Track what actually changed with the Diff package
+
+`TalkDiff.cs` declares `[Diff(typeof(Talk))]` and `[Diff(typeof(Attendee), MatchBy = nameof(Attendee.Name))]` for the [Bluehands.StructuralDiff](../../../Bluehands.StructuralDiff/README.md) package. `TalkHistory` compares the talk before and after every talk event and keeps the differences per talk. The event states the intent, the diff shows what actually changed in the read model. The history is kept in memory and is rebuilt (diffs recomputed) on every replay. Diffs never throw because of data: `TalkHistory` passes `DiffSettings` with an `OnFallback` callback that logs a warning whenever a comparison had to fall back, so a bad event cannot break the live stream or a replay.
+
+Walkthrough: create a talk with `maxAttendees: 2`, register Alex, Bea and Chris (Chris lands on the wait list), cancel Alex, then update the talk:
+```gql
+mutation cancel {
+  cancelRegistration(talkId: "<your talk id>", name: "Alex")
+}
+
+mutation update {
+  updateTalk(talkId: "<your talk id>", title: "AppIn20Minutes v2", maxAttendees: 1) {
+    id
+    title
+  }
+}
+
+query history {
+  talkHistory(talkId: "<your talk id>") {
+    position
+    eventType
+    changes {
+      path
+      kind
+      oldValue
+      newValue
+    }
+  }
+}
+```
+Cancelling Alex reports `Attendees[Alex]` as `REMOVED` and `Attendees[Chris].IsOnWaitList` changing from `True` to `False` (Chris moves up). The update reports `Title` as `CHANGED`, plus `MaxAttendees` and any wait list changes. Listen to the diffs live (optionally for one talk only):
+```gql
+subscription {
+  onTalkDiff(talkId: "<your talk id>") {
+    talkId
+    title
+    entry {
+      eventType
+      changes {
+        path
+        kind
+        oldValue
+        newValue
+      }
+    }
+  }
+}
+```

@@ -11,6 +11,8 @@ public static class EventTypes
 {
 	public const string UserGroupTalkAdded = "UserGroupTalkAdded";
 	public const string AttendeeRegistered = "AttendeeRegistered";
+	public const string AttendeeCancelled = "AttendeeCancelled";
+	public const string TalkUpdated = "TalkUpdated";
 }
 
 public interface ITalkEvent
@@ -25,3 +27,10 @@ public record UserGroupTalkAdded(string TalkId, string Title, int MaxAttendees)
 
 public record AttendeeRegistered(string TalkId, string Name, string MailAddress, DateTimeOffset RegisteredAt) 
 	: EventPayload(StreamIds.UserGroupTalk(TalkId), EventTypes.AttendeeRegistered), ITalkEvent;
+[SerializableEventPayload(EventTypes.AttendeeCancelled)]
+public record AttendeeCancelled(string TalkId, string Name, DateTimeOffset CancelledAt)
+	: EventPayload(StreamIds.UserGroupTalk(TalkId), EventTypes.AttendeeCancelled), ITalkEvent;
+
+[SerializableEventPayload(EventTypes.TalkUpdated)]
+public record TalkUpdated(string TalkId, string Title, int MaxAttendees)
+	: EventPayload(StreamIds.UserGroupTalk(TalkId), EventTypes.TalkUpdated), ITalkEvent;
