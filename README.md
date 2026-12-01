@@ -126,6 +126,8 @@ var differences = before.Diff(after);
 // e.g. Address.City: "Paris" -> "Berlin"
 ```
 
+See the [Meetup sample](src/Playground/Meetup/Meetup/README.md#track-what-actually-changed-with-the-diff-package) for the diff package tracking talk changes during event replay.
+
 ## Projections
 
 As for the command layer you are basically free to build your projections the way you want. Just use the event stream to subscribe to events and apply them to your state objects.
