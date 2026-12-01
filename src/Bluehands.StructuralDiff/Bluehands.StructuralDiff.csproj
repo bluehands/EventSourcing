@@ -13,6 +13,7 @@
     <PackageDescription>Source-generated structural comparisons with typed property paths for immutable .NET models. No event store dependency.</PackageDescription>
     <PackageTags>Diff,StructuralDiff,Comparison,SourceGenerator,Immutable,Records</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/bluehands/EventSourcing/tree/main/src/Bluehands.StructuralDiff</PackageProjectUrl>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Bluehands.StructuralDiff.SourceGenerator\Bluehands.StructuralDiff.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
