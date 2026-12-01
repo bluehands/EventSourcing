@@ -114,6 +114,18 @@ The principles behind events, commands and projections are summarized in the [ev
 
 [Bluehands.StructuralDiff](src/Bluehands.StructuralDiff/README.md) provides source-generated comparisons of immutable models with typed property paths and old/new values. It is a standalone package from this repository and does not depend on the event store or command layer.
 
+```
+dotnet add package Bluehands.StructuralDiff
+```
+
+```csharp
+[Diff(typeof(Customer))]
+public static partial class CustomerComparisons;
+
+var differences = before.Diff(after);
+// e.g. Address.City: "Paris" -> "Berlin"
+```
+
 ## Projections
 
 As for the command layer you are basically free to build your projections the way you want. Just use the event stream to subscribe to events and apply them to your state objects.
