@@ -3,6 +3,11 @@
 SQL Server uses polling for its event stream by default. Broker notifications remain an explicit opt-in via
 `UseSqlServerEventStore(connectionString, sql => sql.UseBrokerNotificationEventStream())`.
 
+## Polling
+
+Each poll reads at most `batchSize` events (default 5000) with `TOP` and uses its own scope and connection, so a failed
+read affects only that poll. A full batch is followed by the next read immediately.
+
 ## Append implementation
 
 Native SQL Server appends use `TABLOCKX` held through commit,

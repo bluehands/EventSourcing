@@ -222,6 +222,27 @@ public class SqlServerEventStoreTest
         (await database.Scalar("SELECT COUNT(*) FROM sys.tables WHERE name <> '__EFMigrationsHistory' AND is_ms_shipped=0")).Should().Be(1);
     }
 
+    [Fact]
+    public async Task PollingCatchesUpInBatches()
+    {
+        await using var database = await TestDatabase.Create(sql => sql.UsePollingEventStream(
+            TimeSpan.Zero, TimeSpan.FromMilliseconds(20), batchSize: 100));
+        using var scope = database.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IEventStore>().WriteEvents(
+            Enumerable.Range(0, 250).Select(i => new SqlServerBatchOrderingTest.OrderedEntry(i, "A", "catch-up")).ToArray());
+        var delivered = new List<Event>();
+        var caughtUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = database.Services.GetRequiredService<IObservable<Event>>().Subscribe(e =>
+        {
+            delivered.Add(e);
+            if (delivered.Count == 250) caughtUp.TrySetResult();
+        });
+        database.Services.GetRequiredService<EventStream<Event>>().Start();
+
+        await caughtUp.Task.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        delivered.Select(e => e.Position).Should().Equal(Enumerable.Range(1, 250).Select(i => (long)i));
+    }
+
     static DbEvent Raw(string payload) => new(0, "Raw", "A", "Raw.Entry", payload, DateTimeOffset.UtcNow);
     static async Task<List<Event>> Read(IAsyncEnumerable<Event> source)
     {
@@ -234,13 +255,13 @@ public class SqlServerEventStoreTest
     {
         public string ConnectionString => connectionString;
         public ServiceProvider Services => services;
-        public static async Task<TestDatabase> Create()
+        public static async Task<TestDatabase> Create(Action<SqlServerEventStoreOptionsBuilder>? sqlServerOptions = null)
         {
             var configured = Environment.GetEnvironmentVariable("TEST_SQLSERVER_CONNECTION_STRING");
             if (string.IsNullOrWhiteSpace(configured))
                 throw Xunit.Sdk.SkipException.ForSkip("Set TEST_SQLSERVER_CONNECTION_STRING to run live SQL Server tests.");
             var connection = new SqlConnectionStringBuilder(configured) { InitialCatalog = $"EventSourcing_SqlTest_{Guid.NewGuid():N}" };
-            var services = new ServiceCollection().AddEventSourcing(b => b.UseSqlServerEventStore(connection.ConnectionString)
+            var services = new ServiceCollection().AddEventSourcing(b => b.UseSqlServerEventStore(connection.ConnectionString, sqlServerOptions)
                 .PayloadAssemblies(typeof(SqlServerEventStoreTest).Assembly)).BuildServiceProvider();
             var database = new TestDatabase(connection.ConnectionString, services);
             try

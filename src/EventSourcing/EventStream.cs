@@ -7,11 +7,11 @@ namespace EventSourcing;
 
 public sealed class EventStream<T> : IDisposable, IObservable<T>
 {
-    readonly IServiceScope _serviceScope;
+    readonly IServiceScope? _serviceScope;
     readonly IConnectableObservable<T> _stream;
     IDisposable? _connection;
 
-    public EventStream(IObservable<T> events, IServiceScope serviceScope)
+    public EventStream(IObservable<T> events, IServiceScope? serviceScope = null)
     {
         _serviceScope = serviceScope;
         _stream = events.Publish();
@@ -32,7 +32,7 @@ public sealed class EventStream<T> : IDisposable, IObservable<T>
     public void Dispose()
     {
         Stop();
-        _serviceScope.Dispose();
+        _serviceScope?.Dispose();
     }
 
     public IDisposable Subscribe(IObserver<T> observer)

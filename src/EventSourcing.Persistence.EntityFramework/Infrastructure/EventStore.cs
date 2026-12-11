@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EventSourcing.Persistence.EntityFramework.Infrastructure;
 
-class EventStore(EventStoreContext eventStore) : IEventReader<Event>, IEventWriter<Event>
+class EventStore(EventStoreContext eventStore) : IEventReader<Event>, IEventBatchReader<Event>, IEventWriter<Event>
 {
     public IAsyncEnumerable<Event> ReadEvents(StreamId streamId, long? fromPositionInclusive)
     {
@@ -24,6 +24,13 @@ class EventStore(EventStoreContext eventStore) : IEventReader<Event>, IEventWrit
             .OrderBy(e => e.Position)
             .AsAsyncEnumerable();
     }
+
+    public IAsyncEnumerable<Event> ReadEventBatch(long fromPositionInclusive, int maxCount) =>
+        eventStore.Events
+            .Where(e => e.Position >= fromPositionInclusive)
+            .OrderBy(e => e.Position)
+            .Take(maxCount)
+            .AsAsyncEnumerable();
 
     public async Task WriteEvents(IEnumerable<Event> payloads)
     {

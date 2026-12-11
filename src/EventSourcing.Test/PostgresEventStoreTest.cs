@@ -318,6 +318,51 @@ public class PostgresEventStoreTest
         (await database.Position()).Should().Be(3);
     }
 
+    [Fact]
+    public async Task PollingCatchesUpInBatchesAndRecoversFromTerminatedConnections()
+    {
+        await using var database = await TestDatabase.Create(postgres => postgres.UsePollingEventStream(
+            TimeSpan.Zero, TimeSpan.FromMilliseconds(20), delayOnError: TimeSpan.FromMilliseconds(50), batchSize: 100));
+        using var scope = database.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        await store.WriteEvents([.. Enumerable.Range(0, 250).Select(i => new Entry(i, "A", "catch-up"))]);
+        var delivered = new List<Event>();
+        var caughtUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = database.Services.GetRequiredService<IObservable<Event>>().Subscribe(e =>
+        {
+            delivered.Add(e);
+            if (delivered.Count == 250) caughtUp.TrySetResult();
+            if (delivered.Count == 251) recovered.TrySetResult();
+        });
+        database.Services.GetRequiredService<EventStream<Event>>().Start();
+        await caughtUp.Task.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Terminate every connection of the event store, including the idle pooled ones the poll uses next.
+        await database.Scalar("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
+        await WriteRetryingTerminatedConnections(store, new Entry(250, "A", "after termination"));
+
+        await recovered.Task.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        delivered.Select(e => ((Entry)e.Payload).Ordinal).Should().Equal(Enumerable.Range(0, 251));
+        delivered.Select(e => e.Position).Should().Equal(Enumerable.Range(1, 251).Select(i => (long)i));
+    }
+
+    // The writer's own pooled connections were terminated too; they fail once on use and are then discarded.
+    static async Task WriteRetryingTerminatedConnections(IEventStore store, IEventPayload payload)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await store.WriteEvents([payload]);
+                return;
+            }
+            catch (Exception e) when (attempt < 10 && e is NpgsqlException or InvalidOperationException)
+            {
+            }
+        }
+    }
+
     static DbEvent Raw(string payload) => new(0, "Raw", "A", "Raw.Entry", payload, DateTimeOffset.UtcNow);
 
     [Theory]
@@ -372,7 +417,7 @@ public class PostgresEventStoreTest
     sealed class TestDatabase(string connectionString, ServiceProvider services) : IAsyncDisposable
     {
         public ServiceProvider Services => services;
-        public static async Task<TestDatabase> Create()
+        public static async Task<TestDatabase> Create(Action<PostgresEventStoreOptionsBuilder>? postgresOptions = null)
         {
             var configured = Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION_STRING");
             if (string.IsNullOrWhiteSpace(configured))
@@ -386,7 +431,7 @@ public class PostgresEventStoreTest
                 Database = $"eventsourcing_test_{Guid.NewGuid():N}", ApplicationName = $"eventsourcing_test_{Guid.NewGuid():N}"
             };
             var services = new ServiceCollection()
-                .AddEventSourcing(options => options.UsePostgresEventStore(_ => connection.ConnectionString)
+                .AddEventSourcing(options => options.UsePostgresEventStore(_ => connection.ConnectionString, postgresOptions)
                     .PayloadAssemblies(typeof(PostgresEventStoreTest).Assembly))
                 .AddSingleton<EventPayloadMapper>(new CommandProcessedMapper<string, FailedSaveIsolationTest.ErrorPayload>())
                 .BuildServiceProvider();
