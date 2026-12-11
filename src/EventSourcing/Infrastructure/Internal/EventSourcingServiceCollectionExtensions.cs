@@ -20,6 +20,7 @@ public static class EventSourcingServiceCollectionExtensions
         services.TryAddTransient<IEventStore, EventStore<TDbEvent, TSerializedPayload>>();
         services.TryAddTransient<IReadOnlyEventStore, EventStore<TDbEvent, TSerializedPayload>>();
         services.TryAddTransient<IEventMapper<TDbEvent>, EventStore<TDbEvent, TSerializedPayload>>();
+        services.TryAddTransient<IEventBatchSource, EventStore<TDbEvent, TSerializedPayload>>();
         return services;
     }
 

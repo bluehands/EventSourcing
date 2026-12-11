@@ -34,38 +34,37 @@ public class EventReadOrderingTest
     }
 
     [Fact]
-    public async Task PollingDeliversEventsOnceAndInOrderAcrossTwoPolls()
+    public async Task PollingDeliversEventsOnceAndInOrderAcrossBatches()
     {
         await using var services = CreateServices();
         await SeedEvents(services);
         using var scope = services.CreateScope();
         await ReverseUnorderedReads(scope);
-        var store = scope.ServiceProvider.GetRequiredService<IEventStore>();
+        var source = scope.ServiceProvider.GetRequiredService<IEventBatchSource>();
         var received = new List<Event>();
-        var secondPollCompleted = new TaskCompletionSource<Event[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pollCount = 0;
+        var allReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestedCounts = new List<int>();
 
-        // Observe two complete real reads, including the cursor selected after the first batch.
-        async IAsyncEnumerable<Event> ReadTwoPolls(long position)
+        IAsyncEnumerable<PolledRow> ReadBatch(long fromPositionInclusive, int maxCount, CancellationToken cancellationToken)
         {
-            var currentPoll = ++pollCount;
-            if (currentPoll > 2)
-                yield break;
-
-            await foreach (var @event in store.ReadEvents(position))
-                yield return @event;
-
-            if (currentPoll == 2)
-                secondPollCompleted.TrySetResult(received.ToArray());
+            requestedCounts.Add(maxCount);
+            return source.ReadBatch(fromPositionInclusive, maxCount, cancellationToken);
         }
 
         var polling = PollingObservable.Poll(
-            () => Task.FromResult(0L), ReadTwoPolls, TimeSpan.Zero,
+            () => Task.FromResult(0L), ReadBatch, batchSize: 2, TimeSpan.Zero,
             new WakeUp(TimeSpan.Zero, TimeSpan.FromMilliseconds(10), logger: null), logger: null);
-        using var subscription = polling.Subscribe(received.Add, error => secondPollCompleted.TrySetException(error));
-        var delivered = await secondPollCompleted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        using var subscription = polling.Subscribe(e =>
+        {
+            received.Add(e);
+            if (received.Count == 5) allReceived.TrySetResult();
+        }, error => allReceived.TrySetException(error));
+        await allReceived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        // Let further polls run to prove nothing is delivered twice.
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
-        delivered.Select(e => e.Position).Should().Equal(1L, 2L, 3L, 4L, 5L);
+        received.Select(e => e.Position).Should().Equal(1L, 2L, 3L, 4L, 5L);
+        requestedCounts.Should().OnlyContain(count => count == 2);
     }
 
     static ServiceProvider CreateServices() => new ServiceCollection()

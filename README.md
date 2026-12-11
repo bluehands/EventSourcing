@@ -31,13 +31,16 @@ The following services will be available from your service provider:
  - **```IEventStore```** Offers methods to read and write events. Use ```IReadOnlyEventStore``` if write access is not required.
  - **```IObservable<Event>```** Event stream offering push based notifications when new events arrive.
  
- To configure further options on your event store, like the position to start from, use:
+ To configure further options on your event store, like the position to start from or how many events a poll reads at most (default 5000), use:
  
  ```csharp
 services.AddEventSourcing(options => options
     .UseSqliteEventStore(@"Data Source=.\EventStore.db",
         storeOptions => storeOptions.UsePollingEventStream(            
-            getPositionToStartFrom: () => Task.FromResult(142L) //get your starting position
+            minWaitTime: TimeSpan.Zero,
+            maxWaitTime: TimeSpan.FromMilliseconds(100),
+            getPositionToStartFrom: () => Task.FromResult(142L), //get your starting position
+            batchSize: 1000
         )
     )
 );

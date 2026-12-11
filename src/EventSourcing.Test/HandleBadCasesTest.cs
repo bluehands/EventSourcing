@@ -26,6 +26,24 @@ public class HandleBadCasesTest
     }
 
     [Fact]
+    public async Task SkipCorruptedEventsFillingWholeBatches()
+    {
+        var test = await TestHelper.SetupEventSourcing<TestService>(
+            inMemoryOptions: inMemoryOptions => inMemoryOptions.UsePollingEventStream(
+                TimeSpan.Zero, TimeSpan.FromMilliseconds(50), batchSize: 2));
+
+        var receivedEvents = await test.SendAndWait([
+            new UnreadableEntryAdded("1", "a"),
+            new UnreadableEntryAdded("1", "b"),
+            new UnreadableEntryAdded("1", "c"),
+            new UnreadableEntryAdded("1", "d"),
+            new EntryAdded("1", "Hallo diary")
+        ], 1);
+
+        receivedEvents.Should().ContainSingle().Which.Payload.Should().BeOfType<EntryAdded>();
+    }
+
+    [Fact]
     public async Task MapToErrorEvent()
     {
         var test = await TestHelper.SetupEventSourcing<TestService>(options => options

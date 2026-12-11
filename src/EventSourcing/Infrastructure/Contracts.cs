@@ -11,6 +11,15 @@ public interface IEventReader<out TDbEvent>
     IAsyncEnumerable<TDbEvent> ReadEvents(long? fromPositionInclusive);
 }
 
+/// <summary>
+/// Optional extension of <see cref="IEventReader{TDbEvent}"/> that limits a read in the database query.
+/// Readers without it are read unbounded and enumeration stops after <c>maxCount</c> events.
+/// </summary>
+public interface IEventBatchReader<out TDbEvent>
+{
+    IAsyncEnumerable<TDbEvent> ReadEventBatch(long fromPositionInclusive, int maxCount);
+}
+
 public interface IEventWriter<in TDbEvent>
 {
     Task WriteEvents(IEnumerable<TDbEvent> payloads);
