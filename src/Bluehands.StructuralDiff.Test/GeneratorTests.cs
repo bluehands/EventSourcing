@@ -341,7 +341,7 @@ public class GeneratorTests
 
     static string[] Describe(ImmutableArray<Difference> differences) => differences.Select(d => $"{d.Kind} {d.PropertyPath}").ToArray();
 
-    static ImmutableArray<Diagnostic> Diagnose(string source, out Compilation output)
+    internal static ImmutableArray<Diagnostic> Diagnose(string source, out Compilation output)
     {
         Driver().RunGeneratorsAndUpdateCompilation(Compilation(source), out output, out var diagnostics, TestContext.Current.CancellationToken);
         return diagnostics;
@@ -1116,6 +1116,25 @@ public class GeneratorTests
             [Diff(typeof(Model))] public static partial class Comparisons;
             """).SyntaxTrees.Single(t => t.FilePath.EndsWith(".Diff.g.cs"));
         Assert.DoesNotContain("#pragma", generated.ToString());
+    }
+
+    [Fact]
+    public void Tuples_that_differ_only_in_element_names_share_one_comparison()
+    {
+        var differences = Run("""
+            using Bluehands.StructuralDiff;
+            using System.Collections.Generic;
+            public record Model((string key, string displayValue) A, (string queryInputName, string scriptParameterName) B,
+                List<(string a, int b)> C, List<(string x, int y)> D, ((string p, int q) n, string r)? E);
+            [Diff(typeof(Model))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run() => Comparisons.Diff(
+                    new Model(("k", "v"), ("q", "s"), [("a", 1)], [("x", 1)], (("p", 1), "r")),
+                    new Model(("k", "w"), ("q", "t"), [("a", 2)], [("x", 2)], (("p", 2), "r")));
+            }
+            """);
+        Assert.Equal(["A", "B", "C", "D", "E"], differences.Select(d => d.PropertyPath.ToString()));
     }
 
     internal static ImmutableArray<Difference> Run(string source) => (ImmutableArray<Difference>)Invoke(source);

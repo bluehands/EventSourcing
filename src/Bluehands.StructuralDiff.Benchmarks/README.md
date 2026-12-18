@@ -24,6 +24,7 @@ Omit `--job short` for a more precise (much slower) run. Output goes to `Benchma
 | OneDeepChange | one leaf changed at `Profile.Address.Geo.Region` |
 | OneKeyedElementChange | one `Line` property changed (`Lines[1025].Quantity`) |
 | ManyDictionaryChanges | 5 entries changed, 3 removed, 2 added |
+| LargeStructKeyDictionaryOneChange | `ImmutableDictionary<EntryKey, Entry>` with 5,000 entries (record-struct keys, reference values); the new state shares all values but one with the old one, like an event replay |
 
 Each scenario also has a `HasDifferences...` benchmark with the same data and settings.
 
@@ -91,3 +92,16 @@ Same machine and `--job short`. The 24 B in `Diff` rows for unchanged inputs is 
 Comparison with the baseline for `Diff` (no ignore list): UnchangedSharedCopy is about 80x faster and 24 KB to 24 B (the remaining bytes are the benchmark's boxing); EqualSeparateInstances about 2x faster with 7x fewer bytes; OneDeepChange about 30x faster with 62x fewer bytes; OneKeyedElementChange about 2x faster with 2.3x fewer bytes; ManyDictionaryChanges about 5x faster with 15x fewer bytes. With an ignore list the gains are larger in time (e.g. EqualSeparateInstances 40.6 µs to 5.6 µs). `HasDifferences` allocates nothing except for keyed lists and is another 2x or more faster when a difference exists (OneDeepChange, ManyDictionaryChanges).
 
 Remaining costs: keyed lists that are not element-identical build key lookups (about 10 KB for the 50-element list), which dominates EqualSeparateInstances and OneKeyedElementChange. Recorded differences allocate their path, boxed values and the result list.
+
+### Large struct-key dictionary (2026-12-17)
+
+Same machine, `--job short`, filter `*LargeStructKeyDictionary*`. Added after a real app showed 3.1 GB vs 0.26 GB allocated per 100K replayed events: every old entry boxed its struct key and pushed a path frame, even when the value was the same reference as in the new state. The fix looks up the new value first and skips reference-identical reference-type values before entering the key.
+
+| Scenario | WithIgnoreList | Before: Mean / Allocated | After: Mean / Allocated |
+|---|---|--:|--:|
+| LargeStructKeyDictionaryOneChange (`Diff`) | False | 550 us / 117.59 KB | 461 us / 432 B |
+| LargeStructKeyDictionaryOneChange (`Diff`) | True | 531 us / 117.59 KB | 454 us / 432 B |
+| HasDifferencesLargeStructKeyDictionaryOneChange | False | 12.0 us / 8.58 KB | 8.3 us / 24 B |
+| HasDifferencesLargeStructKeyDictionaryOneChange | True | 13.1 us / 8.58 KB | 8.5 us / 24 B |
+
+The remaining time is enumerating and probing the immutable dictionary itself.

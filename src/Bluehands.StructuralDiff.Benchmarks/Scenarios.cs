@@ -1,8 +1,11 @@
+using System.Collections.Immutable;
 using Bluehands.StructuralDiff;
 
 namespace Bluehands.StructuralDiff.Benchmarks;
 
 public sealed record ScenarioData(State Old, State New);
+
+public sealed record RegistryData(Registry Old, Registry New);
 
 public static class Scenarios
 {
@@ -39,6 +42,12 @@ public static class Scenarios
         return new(a, a with { Lines = lines });
     }
 
+    public static ScenarioData UnorderedTagsReordered()
+    {
+        var a = StateFactory.Create();
+        return new(a, a with { Tags = [.. a.Tags.Reverse()] });
+    }
+
     public static ScenarioData ManyDictionaryChanges()
     {
         var a = StateFactory.Create();
@@ -47,5 +56,14 @@ public static class Scenarios
         for (var i = 5; i < 8; i++) entries = entries.Remove($"key{i}");
         for (var i = 0; i < 2; i++) entries = entries.Add($"new{i}", new Entry($"New {i}", i, Status.New));
         return new(a, a with { Entries = entries });
+    }
+
+    // Like an event replay: the new state shares every unchanged entry (reference) with the old one.
+    public static RegistryData LargeStructKeyDictionaryOneChange()
+    {
+        var map = Enumerable.Range(0, StateFactory.RegistrySize)
+            .ToImmutableDictionary(i => new EntryKey(i, i % 10), i => new Entry($"Entry {i}", i, (Status)(i % 4)));
+        var key = new EntryKey(2500, 0);
+        return new(new(map), new(map.SetItem(key, map[key] with { Value = -1 })));
     }
 }

@@ -55,10 +55,10 @@ Measurements are in [the benchmark README](https://github.com/bluehands/EventSou
 - **Null or runtime-type changes:** one whole-object difference at the current path. A null collection is distinct from an empty collection.
 - **Dictionaries:** types implementing `IReadOnlyDictionary<TKey, TValue>` or `IDictionary<TKey, TValue>` are matched by key with the dictionaries' own key comparer, so a case-insensitive dictionary matches case-insensitively. When both sides expose a comparer (`Dictionary`, `ImmutableDictionary`, `ConcurrentDictionary`, `FrozenDictionary`) and they differ, a `KeyComparerMismatch` fallback is reported and keys are matched with the new dictionary's comparer, because the diff describes the transition to the new state. If several old keys collapse onto one new key under that comparer, each old entry is compared with that new entry at its own old-key path. Only when both sides expose a comparer is a mismatch detected. Comparers that aren't exposed (e.g. `ReadOnlyDictionary`, custom implementations) are assumed to match. Removed and modified entries follow old enumeration order; additions follow new enumeration order.
 - **Sets:** types implementing `IReadOnlySet<T>` or `ISet<T>` are compared by membership (`SetEquals`), ignoring order. Differences are reported at the set path as `Removed` (old elements missing from the new set) then `Added`; elements are not traversed. When both sets expose a comparer (`HashSet`, `ImmutableHashSet`, `FrozenSet`) and they differ, a `KeyComparerMismatch` fallback is reported and membership is decided by the new set's comparer: old elements the new set doesn't contain are `Removed`, new elements no old element equals under that comparer are `Added`; several old elements collapsing onto one new element are not reported as removed. Hidden comparers (e.g. `SortedSet`, custom sets) are assumed to match.
-- **Enumerables:** types implementing `IEnumerable<T>` are ordered. Atomic-element collections report a whole-collection difference; complex elements are compared by index, with positions past the shorter list reported as `Added`/`Removed`. Insertions/removals can therefore produce positional differences (use key-based matching to avoid this). Enumerables must be finite, safe to enumerate and enumerable more than once (key-based matching enumerates again when it falls back to positions).
+- **Enumerables:** types implementing `IEnumerable<T>` are ordered. Atomic-element collections report a whole-collection difference; complex elements are compared by index, with positions past the shorter list reported as `Added`/`Removed`. Insertions/removals can therefore produce positional differences (use key-based matching or [`Unordered`](#unordered-collections) to avoid this). Enumerables must be finite, safe to enumerate and enumerable more than once (key-based matching enumerates again when it falls back to positions).
 - **Nullable structs and immutable arrays:** `T?` is compared like `T` when both have values (e.g. `ImmutableArray<int>?`); a null transition is one `Changed`. Default and empty immutable arrays are distinct; a default/non-default transition is one whole-array difference.
 - **Nullable annotations:** a generic type used with different reference nullability (e.g. `Box<string>` and `Box<string?>`, `List<Leaf>` and `List<Leaf?>`) shares one generated comparison, since C# can't overload on annotations. Models in `#nullable disable` contexts are supported.
-- **Polymorphism:** accessible, closed, concrete subclasses and interface implementations declared in the consumer assembly are discovered automatically, most-specific first. Concrete base instances are compared normally. Two distinct instances of an unknown runtime subtype report an `UnknownSubtype` fallback and are compared with `Equals` (one `Changed` at their path if not equal), so changes are not silently lost. Use a declaration in the subtype's assembly, `TreatAsValue` or a custom comparison for external/open hierarchies to compare them structurally or deliberately.
+- **Polymorphism:** accessible, closed, concrete subclasses and interface implementations declared in the consumer assembly or in the assembly that declares the base type are discovered automatically (internal ones only with `InternalsVisibleTo`), most-specific first. Concrete base instances are compared normally. Two distinct instances of an unknown runtime subtype report an `UnknownSubtype` fallback and are compared with `Equals` (one `Changed` at their path if not equal), so changes are not silently lost. Subtypes declared in a third assembly are not discovered; use a declaration in the subtype's assembly, `TreatAsValue` or a custom comparison for external/open hierarchies to compare them structurally or deliberately.
 - **Graphs:** acyclic immutable models only. Recursive model *definitions* are supported, but comparing distinct cyclic object graphs is not. Getters and custom comparisons can throw; exceptions propagate.
 
 Results hold references to the original values, not serialized snapshots; the result is not an executable patch format. Values can contain secrets: filter or format them before logging.
@@ -135,6 +135,39 @@ public static partial class OrderComparisons;
 - Matched elements are compared recursively with paths like `Lines[42].Quantity`; unmatched ones are `Removed`/`Added` at `Lines[42]`. Ignored paths apply to keyed entries too.
 - Duplicate keys, null keys, and null elements (on either side) don't throw: one fallback (`DuplicateKey`, `NullKey` or `NullElement`) is reported at the collection path and the collection is compared by position, like a list without `MatchBy`. Validation only runs when the lists are not element-for-element reference-identical; identical lists return early without a fallback.
 
+## Unordered collections
+
+Ignore element order of atomic-element collection properties, configured at compile time:
+
+```csharp
+public record Customer(string Name, ImmutableArray<string> Tags);
+
+[Diff(typeof(Customer), Unordered = [nameof(Customer.Tags)])]
+public static partial class CustomerComparisons;
+```
+
+- Applies to the named collection properties of the type, its subclasses and implementations within the comparison class; multiple declarations combine. An ignored property wins. Other properties of the same collection type stay ordered.
+- Elements are compared as a multiset (duplicates are counted, `null` elements work). Differences are reported at the collection path, like sets: first `Removed` for each surplus old occurrence (old order), then `Added` for each surplus new occurrence (new order). `["a", "a"]` to `["a"]` is one `Removed` `"a"`.
+- Atomic elements include `TreatAsValue` types and exclude elements with a custom `Diff`. Collections with `MatchBy` elements and sets are already order-insensitive; listing them is allowed and changes nothing.
+- Null collections, null-versus-empty and default immutable arrays behave as for ordered collections (one `Changed`).
+- Complex elements without `MatchBy` (`SDIFF009`) and dictionaries (`SDIFF009`; they are matched by key already) are rejected: use `MatchBy` or `TreatAsValue`. Unknown or non-collection names are `SDIFF008`.
+- The setting is per comparison class. To compare the same model ordered in one place and unordered in another, use two comparison classes.
+
+## Rewriting keys
+
+Keys in paths (dictionary keys, `MatchBy` keys) can be rewritten after the diff, e.g. to show a display name instead of an id:
+
+```csharp
+var differences = OrderComparisons.Diff(oldOrder, newOrder)
+    .MapKeys((parent, key) => key is int id ? names[id] : key);
+```
+
+- Post-processing only: the diff itself runs on the raw keys. `PropertyPath.MapKeys` does the same for a single path.
+- The mapper gets the original (not rewritten) parent path and the original key, and must return a non-null key; return the key itself to keep it. Property and index segments are untouched.
+- If nothing changes, the same `PropertyPath` / `ImmutableArray` instance is returned.
+- Ignore paths in `DiffSettings` always use raw keys and are not affected.
+- Mapped keys may collide (two ids with the same name); handling that is the caller's concern.
+
 ## Custom comparisons
 
 Supply a static `Diff` overload in the comparison class (any partial declaration). Its first two parameter types must match, followed by `PropertyPath?` and `DiffSettings?`, returning `ImmutableArray<Difference>`:
@@ -171,12 +204,14 @@ Custom methods own null handling, exclusions below their own path, and their ret
 | `SDIFF005` | Warning: an ignored property name matches no property of the type |
 | `SDIFF006` | Invalid `MatchBy` property (missing, not readable/public/instance, indexer, or a collection) |
 | `SDIFF007` | Conflicting `MatchBy` values for the same type |
+| `SDIFF008` | `Unordered` names a missing property or a non-collection (including `string`) |
+| `SDIFF009` | `Unordered` collection has complex elements without `MatchBy`, or is a dictionary |
 
 Limitations:
 
 - Dictionaries with different key comparers are matched with the new dictionary's comparer; hidden comparers (custom implementations) must match on both sides.
 - Structs (including record structs) are not traversed; they are compared by equality.
-- Unknown runtime subtypes from other assemblies are compared with `Equals` only.
+- Runtime subtypes declared in neither the consumer assembly nor the base type's assembly are compared with `Equals` only.
 - Set elements are not traversed; keyed collections ignore order.
 - Glob patterns, cycle detection, patch generation, and automatic serialization/redaction are not included.
 ## Development checks
@@ -187,4 +222,4 @@ dotnet pack src/Bluehands.StructuralDiff/Bluehands.StructuralDiff.csproj --confi
 ./src/Bluehands.StructuralDiff.Test/Test-Package.ps1 -PackageDirectory ./artifacts/diff-package -WorkingDirectory "$env:TEMP/diff-package-smoke"
 ```
 
-The package smoke check uses an isolated NuGet cache and two consumer assemblies, without project references to this repository. It verifies analyzer loading, shared runtime type identity, nested comparisons of referenced models, packaged XML documentation, framework types, sets, keyed matching, `HasDifferences`, extension methods, and the `UnknownSubtype` fallback for external runtime subclasses.
+The package smoke check uses an isolated NuGet cache and two consumer assemblies, without project references to this repository. It verifies analyzer loading, shared runtime type identity, nested comparisons of referenced models, packaged XML documentation, framework types, sets, keyed matching, `HasDifferences`, extension methods, a hierarchy declared in the models assembly and compared structurally by the consumer, and the `UnknownSubtype` fallback for runtime subclasses declared in a third assembly.

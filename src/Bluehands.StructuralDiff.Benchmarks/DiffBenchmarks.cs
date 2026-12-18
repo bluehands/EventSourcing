@@ -12,6 +12,8 @@ public class DiffBenchmarks
     ScenarioData oneDeepChange = null!;
     ScenarioData oneKeyedElementChange = null!;
     ScenarioData manyDictionaryChanges = null!;
+    ScenarioData unorderedTagsReordered = null!;
+    RegistryData largeStructKeyDictionary = null!;
     DiffSettings? settings;
 
     [Params(false, true)]
@@ -26,6 +28,8 @@ public class DiffBenchmarks
         oneDeepChange = Scenarios.OneDeepChange();
         oneKeyedElementChange = Scenarios.OneKeyedElementChange();
         manyDictionaryChanges = Scenarios.ManyDictionaryChanges();
+        unorderedTagsReordered = Scenarios.UnorderedTagsReordered();
+        largeStructKeyDictionary = Scenarios.LargeStructKeyDictionaryOneChange();
         settings = Scenarios.Settings(WithIgnoreList);
     }
 
@@ -36,12 +40,18 @@ public class DiffBenchmarks
     [Benchmark] public object OneKeyedElementChange() => Run(oneKeyedElementChange);
     [Benchmark] public object ManyDictionaryChanges() => Run(manyDictionaryChanges);
 
+    [Benchmark] public object UnorderedTagsReordered() => Run(unorderedTagsReordered);
+    [Benchmark] public bool HasDifferencesUnorderedTagsReordered() => Has(unorderedTagsReordered);
+
     [Benchmark] public bool HasDifferencesSameReference() => Has(sameReference);
     [Benchmark] public bool HasDifferencesUnchangedSharedCopy() => Has(unchangedSharedCopy);
     [Benchmark] public bool HasDifferencesEqualSeparateInstances() => Has(equalSeparateInstances);
     [Benchmark] public bool HasDifferencesOneDeepChange() => Has(oneDeepChange);
     [Benchmark] public bool HasDifferencesOneKeyedElementChange() => Has(oneKeyedElementChange);
     [Benchmark] public bool HasDifferencesManyDictionaryChanges() => Has(manyDictionaryChanges);
+
+    [Benchmark] public object LargeStructKeyDictionaryOneChange() => Comparisons.Diff(largeStructKeyDictionary.Old, largeStructKeyDictionary.New, null, settings);
+    [Benchmark] public bool HasDifferencesLargeStructKeyDictionaryOneChange() => Comparisons.HasDifferences(largeStructKeyDictionary.Old, largeStructKeyDictionary.New, settings);
 
     object Run(ScenarioData data) => Comparisons.Diff(data.Old, data.New, null, settings);
 

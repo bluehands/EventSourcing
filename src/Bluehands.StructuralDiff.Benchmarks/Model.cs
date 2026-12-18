@@ -36,17 +36,26 @@ public record State(
     Payload Payload,
     ImmutableArray<Item> Items,
     ImmutableDictionary<string, Entry> Entries,
-    ImmutableArray<Line> Lines);
+    ImmutableArray<Line> Lines,
+    ImmutableArray<string> Tags);
 
-[Diff(typeof(State))]
+/// <summary>Struct keys: entering one per entry boxes it, which a replay of structurally shared states must not pay for.</summary>
+public readonly record struct EntryKey(int Id, int Group);
+public record Registry(ImmutableDictionary<EntryKey, Entry> Map);
+
+[Diff(typeof(Registry))]
+[Diff(typeof(State), Unordered = [nameof(State.Tags)])]
 [Diff(typeof(Line), MatchBy = nameof(Line.Id))]
 public static partial class Comparisons;
 
 public static class StateFactory
 {
+    public const int RegistrySize = 5000;
+
     public const int ItemCount = 20;
     public const int EntryCount = 20;
     public const int LineCount = 50;
+    public const int TagCount = 20;
 
     public static State Create() => new(
         Id: new Guid(1, 0, 0, [0, 0, 0, 0, 0, 0, 0, 1]),
@@ -69,5 +78,6 @@ public static class StateFactory
         Items: [.. Enumerable.Range(0, ItemCount).Select(i => new Item(i, $"Item {i}", i * 1.5m, i % 2 == 0))],
         Entries: Enumerable.Range(0, EntryCount)
             .ToImmutableDictionary(i => $"key{i}", i => new Entry($"Entry {i}", i, (Status)(i % 4))),
-        Lines: [.. Enumerable.Range(0, LineCount).Select(i => new Line(1000 + i, $"Line {i}", i * 2.25m, i + 1))]);
+        Lines: [.. Enumerable.Range(0, LineCount).Select(i => new Line(1000 + i, $"Line {i}", i * 2.25m, i + 1))],
+        Tags: [.. Enumerable.Range(0, TagCount).Select(i => $"tag{i}")]);
 }

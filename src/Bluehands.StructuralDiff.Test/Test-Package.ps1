@@ -45,6 +45,9 @@ using Bluehands.StructuralDiff;
 namespace Models;
 public record Address(string City);
 public record Base(int Value);
+public abstract record Shape;
+public record Circle(int Radius, System.Collections.Generic.List<string> Tags) : Shape;
+public record Holder(Shape Shape);
 [Diff(typeof(Address)), Diff(typeof(Base))]
 public static partial class Comparisons;
 '@ | Set-Content (Join-Path $models 'Models.cs')
@@ -77,6 +80,15 @@ if (fallbacks.Count != 2 || fallbacks[0].Reason != DiffFallbackReason.UnknownSub
 if (Models.Comparisons.Diff((Base)new External(1, "old"), new External(1, "new")).Length != 1)
     throw new Exception("Unknown runtime subclass without settings did not compare with Equals.");
 
+// A hierarchy declared in Models is discovered although the comparison class lives in Consumer; list properties of equal records must not differ.
+var shapeFallbacks = new List<DiffFallback>();
+var shapeSettings = new DiffSettings { OnFallback = shapeFallbacks.Add };
+ImmutableArray<Difference> shapes = HolderComparisons.Diff(new Holder(new Circle(1, ["a"])), new Holder(new Circle(2, ["a"])), null, shapeSettings);
+if (shapes.Length != 1 || shapes[0].PropertyPath.ToString() != "Shape.Radius" || shapeFallbacks.Count != 0)
+    throw new Exception("Subtype declared in the base type's assembly was not compared structurally.");
+if (HolderComparisons.Diff(new Holder(new Circle(1, ["a"])), new Holder(new Circle(1, ["a"]))).Length != 0)
+    throw new Exception("Equal subtype instances with separate lists reported a difference.");
+
 var error = new InvalidOperationException("boom");
 Document Doc(Exception? e, HashSet<string> tags, params Line[] lines) => new(e, tags, [.. lines]);
 if (DocumentComparisons.Diff(Doc(error, ["a", "b"], new Line(1, 1)), Doc(error, ["b", "a"], new Line(1, 1))).Length != 0)
@@ -94,8 +106,19 @@ if (unchanged.HasDifferences(unchanged with { }) || !unchanged.HasDifferences(ne
     throw new Exception("HasDifferences extension returned an unexpected result.");
 if (unchanged.Diff(new State(new("other"))).Length != 1)
     throw new Exception("Diff extension returned an unexpected result.");
-Console.WriteLine("Package smoke check passed: generator loading, XML docs, shared types, nested comparisons, external subtype fallback, framework types, sets, keyed matching, HasDifferences and extension methods.");
+if (TaggedComparisons.Diff(new Tagged(["a", "b"]), new Tagged(["b", "a"])).Length != 0)
+    throw new Exception("Reordered unordered list reported a difference.");
+ImmutableArray<Difference> unordered = TaggedComparisons.Diff(new Tagged(["a", "b"]), new Tagged(["b", "c"]));
+if (unordered.Length != 2 || unordered[0].Kind != DifferenceKind.Removed || unordered[1].Kind != DifferenceKind.Added || unordered[0].PropertyPath.ToString() != "Tags")
+    throw new Exception("Unordered list change was not reported as Removed and Added.");
+ImmutableArray<Difference> mapped = keyed.MapKeys((_, key) => $"line{key}");
+if (mapped[0].PropertyPath.ToString() != "Lines[line2].Quantity")
+    throw new Exception("MapKeys did not rewrite the key.");
+Console.WriteLine("Package smoke check passed: generator loading, XML docs, shared types, nested comparisons, cross-assembly subtype discovery, external subtype fallback, framework types, sets, keyed matching, unordered lists, key rewriting, HasDifferences and extension methods.");
 
+public record Tagged(ImmutableArray<string> Tags);
+[Diff(typeof(Tagged), Unordered = [nameof(Tagged.Tags)])]
+public static partial class TaggedComparisons;
 public record Line(int Id, int Quantity);
 public record Document(Exception? Error, HashSet<string> Tags, List<Line> Lines);
 [Diff(typeof(Document)), Diff(typeof(Line), MatchBy = nameof(Line.Id))]
@@ -104,6 +127,8 @@ public record State(Address Address);
 public record External(int Value, string Extra) : Base(Value);
 [Diff(typeof(State))]
 public static partial class ConsumerComparisons;
+[Diff(typeof(Holder))]
+public static partial class HolderComparisons;
 '@ | Set-Content (Join-Path $consumer 'Program.cs')
 
 dotnet run --project (Join-Path $consumer 'Consumer.csproj') --configuration Release

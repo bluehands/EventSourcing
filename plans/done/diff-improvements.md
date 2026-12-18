@@ -8,6 +8,18 @@ Completed parts of the original improvement plan. Open items are in `../open/dif
 
 Part of the original "unordered comparison" item. `ISet<T>`/`IReadOnlySet<T>` properties are compared with `SetEquals`; differing elements are reported as `Added`/`Removed` at the set path. Set elements are not traversed. Implemented in `diff-fixes.md`, step 3.
 
+## Unordered comparison for atomic collections
+
+Done in 1.1.0, replacing the open "unordered comparison for atomic lists" item. Implemented differently from the original plan:
+
+- **Configuration:** compile time, `[Diff(typeof(T), Unordered = [nameof(T.Tags)])]`, per comparison class and declaring type (also subclasses and implementations). Callers needing ordered and unordered semantics for the same model use two comparison classes.
+- **Semantics:** multiset with default element equality; duplicates counted, `null` elements supported. Reordering alone produces no difference.
+- **Reporting:** one row per surplus element at the collection path, like sets (`Removed` in old order, then `Added` in new order), instead of the planned single whole-collection difference. This fits the existing set reporting and lets consumers such as change logs render per-element rows.
+- **Restrictions:** complex elements without `MatchBy` and dictionaries are rejected (`SDIFF009`); unknown or non-collection names are `SDIFF008`. Elements with a custom `Diff` are not atomic, so custom element comparisons are never bypassed. Null/empty/default transitions behave as for ordered collections.
+- **Not done:** a custom `IEqualityComparer<T>` for elements (see the open plan).
+
+Covered by `UnorderedTests` and a benchmark scenario. Documented in the package README, "Unordered collections".
+
 ## Key-based matching for complex collections
 
 Done via `[Diff(typeof(T), MatchBy = nameof(T.Id))]` (`SDIFF006`/`SDIFF007`, `CollectionDiff.Keyed`). Implemented in `diff-fixes.md`, step 4.

@@ -1,1 +1,10 @@
 #nullable enable
+Bluehands.StructuralDiff.DifferenceExtensions
+Bluehands.StructuralDiff.PathKeyMapper
+Bluehands.StructuralDiff.PropertyPath.MapKeys(Bluehands.StructuralDiff.PathKeyMapper! map) -> Bluehands.StructuralDiff.PropertyPath!
+static Bluehands.StructuralDiff.DifferenceExtensions.MapKeys(this System.Collections.Immutable.ImmutableArray<Bluehands.StructuralDiff.Difference!> differences, Bluehands.StructuralDiff.PathKeyMapper! map) -> System.Collections.Immutable.ImmutableArray<Bluehands.StructuralDiff.Difference!>
+virtual Bluehands.StructuralDiff.PathKeyMapper.Invoke(Bluehands.StructuralDiff.PropertyPath! parent, object! key) -> object!
+Bluehands.StructuralDiff.DiffAttribute.Unordered.get -> string![]?
+Bluehands.StructuralDiff.DiffAttribute.Unordered.set -> void
+Bluehands.StructuralDiff.DiffCollector.Unordered<T>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue) -> void
+Bluehands.StructuralDiff.DiffCollector.Unordered<T>(System.Collections.Immutable.ImmutableArray<T> oldValue, System.Collections.Immutable.ImmutableArray<T> newValue) -> void

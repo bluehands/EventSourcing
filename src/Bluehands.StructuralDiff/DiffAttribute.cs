@@ -23,4 +23,12 @@ public sealed class DiffAttribute(Type typeToDiff, params string[] propertiesToI
     /// Elements are then matched by key instead of position, so reordering produces no differences.
     /// </summary>
     public string? MatchBy { get; set; }
+
+    /// <summary>
+    /// Names of collection properties of this type, its subclasses and implementations whose element order is ignored.
+    /// Collections of atomic elements are compared as multisets (duplicates are counted). Collections whose elements use
+    /// <see cref="MatchBy"/> and sets are already order-insensitive. Collections of complex elements without
+    /// <see cref="MatchBy"/>, and dictionaries, are rejected at compile time.
+    /// </summary>
+    public string[]? Unordered { get; set; }
 }

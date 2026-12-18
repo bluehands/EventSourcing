@@ -12,13 +12,25 @@ public abstract record PathSegment
 
     /// <summary>A property access.</summary>
     /// <param name="Name">The property name.</param>
-    public sealed record Property(string Name) : PathSegment;
+    public sealed record Property(string Name) : PathSegment
+    {
+        /// <summary>The property name.</summary>
+        public override string ToString() => Name;
+    }
     /// <summary>A dictionary or keyed-collection entry.</summary>
     /// <param name="Value">The key.</param>
-    public sealed record Key(object Value) : PathSegment;
+    public sealed record Key(object Value) : PathSegment
+    {
+        /// <summary>The key in brackets, formatted with the invariant culture.</summary>
+        public override string ToString() => $"[{Convert.ToString(Value, CultureInfo.InvariantCulture)}]";
+    }
     /// <summary>A position in a sequence.</summary>
     /// <param name="Value">The zero-based index.</param>
-    public sealed record Index(int Value) : PathSegment;
+    public sealed record Index(int Value) : PathSegment
+    {
+        /// <summary>The index in brackets.</summary>
+        public override string ToString() => $"[{Value.ToString(CultureInfo.InvariantCulture)}]";
+    }
 }
 
 /// <summary>An immutable, structurally comparable path of property, key and index segments.</summary>
@@ -96,6 +108,29 @@ public sealed class PropertyPath : IEquatable<PropertyPath>
     /// <summary>Returns a path without its last segment.</summary>
     public PropertyPath Pop() => _parent ?? throw new InvalidOperationException("Cannot pop an empty property path.");
 
+    /// <summary>
+    /// Returns a path with every key segment replaced by the key returned from <paramref name="map"/>, visited root to leaf.
+    /// Property and index segments are kept. Returns this instance if no key changes.
+    /// <see cref="DiffSettings"/> ignore paths always use the raw keys and are not affected.
+    /// Mapped keys may collide; that is the caller's responsibility.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The mapper returned null.</exception>
+    public PropertyPath MapKeys(PathKeyMapper map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        return MapKeysCore(map);
+    }
+
+    PropertyPath MapKeysCore(PathKeyMapper map)
+    {
+        if (_parent is null) return this;
+        var parent = _parent.MapKeysCore(map);
+        var value = _value;
+        if (_kind == KeyKind)
+            value = map(_parent, _value!) ?? throw new InvalidOperationException($"The key mapper returned null for the key at path '{this}'.");
+        return ReferenceEquals(parent, _parent) && Equals(value, _value) ? this : new(parent, _kind, value, _index);
+    }
+
     /// <inheritdoc/>
     public bool Equals(PropertyPath? other)
     {
@@ -125,19 +160,8 @@ public sealed class PropertyPath : IEquatable<PropertyPath>
         var result = new StringBuilder();
         foreach (var segment in Segments)
         {
-            switch (segment)
-            {
-                case PathSegment.Property property:
-                    if (result.Length > 0) result.Append('.');
-                    result.Append(property.Name);
-                    break;
-                case PathSegment.Key key:
-                    result.Append('[').Append(Convert.ToString(key.Value, CultureInfo.InvariantCulture)).Append(']');
-                    break;
-                case PathSegment.Index index:
-                    result.Append('[').Append(index.Value.ToString(CultureInfo.InvariantCulture)).Append(']');
-                    break;
-            }
+            if (segment is PathSegment.Property && result.Length > 0) result.Append('.');
+            result.Append(segment);
         }
         return result.ToString();
     }
