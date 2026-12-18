@@ -179,4 +179,18 @@ public class UnorderedTests
                 public static object Run() => ImmutableArray.Create(new Difference(PropertyPath.Empty, Comparisons.HasDifferences(new Model([]), new Model(Throwing())), null));
             }
             """)).OldValue);
+    }
+    [Fact]
+    public void Custom_nullable_collection_comparison_wins_over_Unordered_even_for_complex_elements()
+    {
+        Assert.Equal(["Changed:P"], Paths("""
+            public record Item(int A);
+            public record Model(ImmutableArray<Item>? P);
+            [Diff(typeof(Model), Unordered = ["P"])] public static partial class Comparisons
+            {
+                public static ImmutableArray<Difference> Diff(ImmutableArray<Item>? a, ImmutableArray<Item>? b, PropertyPath? path = null, DiffSettings? settings = null) =>
+                    [Difference.Changed(path ?? PropertyPath.Empty, 1, 2)];
+            }
+            public static class Scenario { public static object Run() => Comparisons.Diff(new Model(ImmutableArray.Create(new Item(1))), new Model(ImmutableArray.Create(new Item(1)))); }
+            """));
     }}

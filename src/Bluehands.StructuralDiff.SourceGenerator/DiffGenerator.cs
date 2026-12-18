@@ -416,10 +416,11 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         UnorderedKind Classify(ITypeSymbol type)
         {
-            if (IsNullableStruct(type, out var underlying)) return Classify(underlying);
+            var original = type;
+            if (IsNullableStruct(type, out var underlying)) type = underlying;
             var enumerable = FindInterface(type, "System.Collections.Generic.IEnumerable<T>");
             if (enumerable is null || type.SpecialType == SpecialType.System_String) return UnorderedKind.NotCollection;
-            if (HasCustom(type)) return UnorderedKind.NoOp;
+            if (HasCustom(original)) return UnorderedKind.NoOp;
             if (IsAtomic(type)) return UnorderedKind.NoOp;
             if (FindInterface(type, "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>") is not null ||
                 FindInterface(type, "System.Collections.Generic.IDictionary<TKey, TValue>") is not null) return UnorderedKind.Dictionary;
@@ -645,7 +646,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 var arguments = named.TypeArguments.Select(a => CanonicalType(compilation, a)).ToImmutableArray();
                 if (ReferenceEquals(container, named.ContainingType) && !arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()) return type;
                 var definition = container is null ? named.ConstructedFrom : container.GetTypeMembers(named.Name, named.Arity).First();
-                var rebuilt = definition.IsGenericType ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
+                var rebuilt = named.Arity > 0 ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
                 return rebuilt.WithNullableAnnotation(named.NullableAnnotation);
             default:
                 return type;
