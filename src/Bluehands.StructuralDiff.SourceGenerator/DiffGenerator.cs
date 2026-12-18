@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -36,13 +37,19 @@ public sealed class DiffGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor ConflictingMatchBy = new("SDIFF007", "Conflicting MatchBy values",
         "'{0}' is configured with different MatchBy values in '{1}'", "StructuralDiff", DiagnosticSeverity.Error, true);
 
+    static readonly DiagnosticDescriptor InvalidUnordered = new("SDIFF008", "Invalid Unordered property",
+        "Unordered '{1}' must name a collection property of '{0}' (or its base types); strings and other non-collections cannot be unordered",
+        "StructuralDiff", DiagnosticSeverity.Error, true);
+    static readonly DiagnosticDescriptor UnsupportedUnordered = new("SDIFF009", "Unsupported Unordered collection",
+        "Unordered '{1}' of '{0}' cannot ignore order: {2}", "StructuralDiff", DiagnosticSeverity.Error, true);
+
     static readonly SymbolDisplayFormat NamespaceFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
     static readonly DiagnosticDescriptor[] Descriptors = [InvalidHost, UnsupportedType, InvalidCustomMethod, AmbiguousProperty,
-        UnknownIgnoredProperty, InvalidMatchBy, ConflictingMatchBy];
+        UnknownIgnoredProperty, InvalidMatchBy, ConflictingMatchBy, InvalidUnordered, UnsupportedUnordered];
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -135,24 +142,37 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
     internal sealed record HostModel(string HintName, string? Source, EquatableArray<DiagnosticData> Diagnostics);
 
+    // Subtypes are discovered in the consumer assembly (any base type) and in the assembly that declares the base type itself. Other assemblies
+    // are not scanned. Referenced assemblies are scanned lazily, once per compilation, and only when one of their types is reached.
     sealed class SubtypeIndex(Compilation compilation)
     {
-        readonly Lazy<Dictionary<ITypeSymbol, List<INamedTypeSymbol>>> derived = new(() => Build(compilation));
+        readonly ConcurrentDictionary<IAssemblySymbol, Lazy<Dictionary<ITypeSymbol, List<INamedTypeSymbol>>>> derived = new(SymbolEqualityComparer.Default);
 
         public Compilation Compilation { get; } = compilation;
 
-        public IReadOnlyList<INamedTypeSymbol> DerivedFrom(ITypeSymbol type) =>
-            derived.Value.TryGetValue(type, out var list) ? list : [];
-
-        static Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Build(Compilation compilation)
+        public IReadOnlyList<INamedTypeSymbol> DerivedFrom(ITypeSymbol type)
         {
+            var own = Of(Compilation.Assembly).TryGetValue(CanonicalType(Compilation, type), out var ownList) ? ownList : [];
+            var declaring = type.ContainingAssembly;
+            if (declaring is null || SymbolEqualityComparer.Default.Equals(declaring, Compilation.Assembly)) return own;
+            return Of(declaring).TryGetValue(CanonicalType(Compilation, type), out var declaredList) ? [.. own, .. declaredList] : own;
+        }
+
+        Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Of(IAssemblySymbol assembly) =>
+            derived.GetOrAdd(assembly, a => new(() => Build(a))).Value;
+
+        Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Build(IAssemblySymbol assembly)
+        {
+            var own = SymbolEqualityComparer.Default.Equals(assembly, Compilation.Assembly);
             var result = new Dictionary<ITypeSymbol, List<INamedTypeSymbol>>(SymbolEqualityComparer.Default);
-            foreach (var type in AllTypes(compilation.Assembly.GlobalNamespace))
+            foreach (var type in AllTypes(assembly.GlobalNamespace))
             {
-                if (type.IsAbstract || HasOpenType(type)) continue;
+                if (type.IsAbstract || HasOpenType(type) || !own && !Compilation.IsSymbolAccessibleWithin(type, Compilation.Assembly)) continue;
                 foreach (var related in RelatedTypes(type).Skip(1))
                 {
-                    if (!result.TryGetValue(related, out var list)) result.Add(related, list = []);
+                    if (!own && !SymbolEqualityComparer.Default.Equals(related.ContainingAssembly, assembly)) continue;
+                    var key = CanonicalType(Compilation, related);
+                    if (!result.TryGetValue(key, out var list)) result.Add(key, list = []);
                     list.Add(type);
                 }
             }
@@ -162,6 +182,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
     sealed class Configuration
     {
         public readonly HashSet<string> IgnoredProperties = new(StringComparer.Ordinal);
+        public readonly HashSet<string> UnorderedProperties = new(StringComparer.Ordinal);
         public bool Atomic;
         public IPropertySymbol? Key;
         public Location? Location;
@@ -175,6 +196,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
         readonly Dictionary<ITypeSymbol, IMethodSymbol> customMethods = new(SymbolEqualityComparer.Default);
         readonly Dictionary<ITypeSymbol, TypeModel> models = new(SymbolEqualityComparer.Default);
         readonly StringBuilder source = new();
+        readonly List<(ITypeSymbol Type, string Name, Location? Location)> unorderedRequests = [];
         bool failed;
         bool mixedNullability;
 
@@ -203,6 +225,10 @@ public sealed class DiffGenerator : IIncrementalGenerator
                                     .Any(p => !p.IsStatic && p.DeclaredAccessibility == Accessibility.Public)))
                                 Report(UnknownIgnoredProperty, location, Name(type), name);
                         }
+                if (attribute.NamedArguments.FirstOrDefault(p => p.Key == "Unordered").Value is { IsNull: false, Kind: TypedConstantKind.Array } unordered)
+                    foreach (var unorderedName in unordered.Values)
+                        if (unorderedName.Value is string propertyName && configuration.UnorderedProperties.Add(propertyName))
+                            unorderedRequests.Add((type, propertyName, location));
                 configuration.Atomic |= attribute.NamedArguments.Any(p => p.Key == "TreatAsValue" && p.Value.Value is true);
                 if (attribute.NamedArguments.FirstOrDefault(p => p.Key == "MatchBy").Value.Value is not string matchBy) continue;
                 if (configuration.Key is not null && configuration.Key.Name != matchBy)
@@ -228,8 +254,9 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     failed = true;
                     Report(InvalidCustomMethod, method.Locations.FirstOrDefault(), method.Name);
                 }
-                else customMethods[method.Parameters[0].Type] = method;
+                else customMethods[Canonical(method.Parameters[0].Type)] = method;
             }
+            foreach (var (requestType, requestName, requestLocation) in unorderedRequests) ValidateUnordered(requestType, requestName, requestLocation);
             foreach (var pair in configurations.ToArray()) Visit(pair.Key, pair.Key.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), pair.Value.Location);
             if (failed) return Outcome();
 
@@ -279,7 +306,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
         void Visit(ITypeSymbol original, string via, Location? root)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var type = original.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+            var type = Canonical(original).WithNullableAnnotation(NullableAnnotation.NotAnnotated);
             if (models.TryGetValue(type, out var existing))
             {
                 mixedNullability |= Name(type) != Name(existing.Type);
@@ -296,12 +323,12 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
             var model = new TypeModel(type);
             models.Add(type, model);
-            if (customMethods.ContainsKey(type))
+            if (IsCustom(type))
             {
                 model.Atomic = true;
                 return;
             }
-            if (IsNullableStruct(type, out var underlying) && (customMethods.ContainsKey(underlying) || !IsAtomic(underlying)))
+            if (IsNullableStruct(type, out var underlying) && (IsCustom(underlying) || !IsAtomic(underlying)))
             {
                 model.Underlying = underlying;
                 Visit(underlying, via, root);
@@ -372,6 +399,37 @@ public sealed class DiffGenerator : IIncrementalGenerator
             }
         }
 
+        // Validated after all attributes are read, because TreatAsValue and MatchBy declarations may follow the Unordered declaration.
+        void ValidateUnordered(ITypeSymbol type, string name, Location? location)
+        {
+            if (RelatedTypes(type).Any(t => configurations.TryGetValue(t, out var configuration) && configuration.IgnoredProperties.Contains(name))) return;
+            var property = RelatedTypes(type).SelectMany(t => t.GetMembers(name).OfType<IPropertySymbol>())
+                .FirstOrDefault(p => !p.IsStatic && !p.IsIndexer && p.GetMethod?.DeclaredAccessibility == Accessibility.Public);
+            var kind = property is null ? UnorderedKind.NotCollection : Classify(property.Type);
+            if (kind is UnorderedKind.NotCollection or UnorderedKind.Dictionary or UnorderedKind.Complex) failed = true;
+            if (kind == UnorderedKind.NotCollection) Report(InvalidUnordered, location, Name(type), name);
+            else if (kind == UnorderedKind.Dictionary)
+                Report(UnsupportedUnordered, location, Name(type), name, "dictionaries are matched by key and are not order-sensitive; remove it from Unordered");
+            else if (kind == UnorderedKind.Complex)
+                Report(UnsupportedUnordered, location, Name(type), name, "its elements are complex; use MatchBy on the element type to match them by key, or TreatAsValue to compare them by equality");
+        }
+
+        UnorderedKind Classify(ITypeSymbol type)
+        {
+            var original = type;
+            if (IsNullableStruct(type, out var underlying)) type = underlying;
+            var enumerable = FindInterface(type, "System.Collections.Generic.IEnumerable<T>");
+            if (enumerable is null || type.SpecialType == SpecialType.System_String) return UnorderedKind.NotCollection;
+            if (HasCustom(original)) return UnorderedKind.NoOp;
+            if (IsAtomic(type)) return UnorderedKind.NoOp;
+            if (FindInterface(type, "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>") is not null ||
+                FindInterface(type, "System.Collections.Generic.IDictionary<TKey, TValue>") is not null) return UnorderedKind.Dictionary;
+            var element = enumerable.TypeArguments[0];
+            if (ResolveKey(element) is not null || FindInterface(type, "System.Collections.Generic.IReadOnlySet<T>") is not null ||
+                FindInterface(type, "System.Collections.Generic.ISet<T>") is not null) return UnorderedKind.NoOp;
+            return IsAtomic(element) && !HasCustom(element) ? UnorderedKind.Multiset : UnorderedKind.Complex;
+        }
+
         IPropertySymbol? ResolveKey(ITypeSymbol element) => RelatedTypes(element)
             .Select(t => configurations.TryGetValue(t, out var configuration) ? configuration.Key : null).FirstOrDefault(k => k is not null);
 
@@ -382,8 +440,8 @@ public sealed class DiffGenerator : IIncrementalGenerator
             return nullable is not null;
         }
 
-        bool HasCustom(ITypeSymbol type) => customMethods.ContainsKey(type) ||
-            IsNullableStruct(type, out var underlying) && customMethods.ContainsKey(underlying);
+        bool HasCustom(ITypeSymbol type) => IsCustom(type) ||
+            IsNullableStruct(type, out var underlying) && IsCustom(underlying);
 
         bool IsFrameworkType(ITypeSymbol type)
         {
@@ -407,7 +465,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
             var accessibility = IsPublic(type) ? "public" : "internal";
             var extension = configurations.ContainsKey(type) ? "this " : "";
             var immutableArray = type is INamedTypeSymbol named && named.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>";
-            var custom = customMethods.ContainsKey(type);
+            var custom = IsCustom(type);
             Line($"    private static void CollectDifferences({parameterType} oldValue, {parameterType} newValue, {Runtime}DiffCollector collector)");
             Line("    {");
             if (custom)
@@ -488,6 +546,8 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     Line("        }");
                 }
                 Line($"        if (oldValue.GetType() != typeof({Name(type)})) {{ collector.UnknownSubtype(oldValue, newValue); return; }}");
+                var unordered = new HashSet<string>(RelatedTypes(type).Where(configurations.ContainsKey)
+                    .SelectMany(t => configurations[t].UnorderedProperties), StringComparer.Ordinal);
                 foreach (var property in model.Properties)
                 {
                     var name = Escape(property.Name);
@@ -499,11 +559,38 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     var literal = SymbolDisplay.FormatLiteral(property.Name, true);
                     var propertyType = NullableName(property.Type);
                     var hasCustom = HasCustom(property.Type);
-                    if (!hasCustom && models.TryGetValue(property.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), out var propertyModel) && propertyModel.Atomic)
+                    if (unordered.Contains(property.Name) && Classify(property.Type) == UnorderedKind.Multiset)
+                    {
+                        // Unordered is per property, so the call is emitted at the property site and the shared per-type method stays ordered.
+                        var shortcut = property.Type.IsReferenceType ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
+                        Line($"        if ({shortcut}collector.Enter({literal}))");
+                        Line("        {");
+                        var nullable = IsNullableStruct(property.Type, out var collection);
+                        collection ??= property.Type;
+                        var element = NullableName(FindInterface(collection, "System.Collections.Generic.IEnumerable<T>")!.TypeArguments[0]);
+                        var indent = nullable ? "                " : "            ";
+                        if (nullable)
+                        {
+                            Line($"            if (!{oldAccess}.HasValue || !{newAccess}.HasValue)");
+                            Line("            {");
+                            Line($"                if ({oldAccess}.HasValue != {newAccess}.HasValue) collector.Changed({oldAccess}, {newAccess});");
+                            Line("            }");
+                            Line("            else");
+                            Line("            {");
+                        }
+                        var valueSuffix = nullable ? ".Value" : "";
+                        var exactArray = collection is INamedTypeSymbol arrayType && arrayType.OriginalDefinition.ToDisplayString() == "System.Collections.Immutable.ImmutableArray<T>";
+                        var cast = exactArray ? "" : $"(global::System.Collections.Generic.IEnumerable<{element}>?)";
+                        Line($"{indent}collector.Unordered<{element}>({cast}{oldAccess}{valueSuffix}, {cast}{newAccess}{valueSuffix});");
+                        if (nullable) Line("            }");
+                        Line("            collector.Exit();");
+                        Line("        }");
+                    }
+                    else if (!hasCustom && models.TryGetValue(Canonical(property.Type).WithNullableAnnotation(NullableAnnotation.NotAnnotated), out var propertyModel) && propertyModel.Atomic)
                         Line($"        if (!global::System.Collections.Generic.EqualityComparer<{propertyType}>.Default.Equals({oldAccess}, {newAccess})) collector.Changed({literal}, {oldAccess}, {newAccess});");
                     else
                     {
-                        var shortcut = property.Type.IsReferenceType && !hasCustom ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
+                        var shortcut = property.Type.IsReferenceType ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
                         Line($"        if ({shortcut}collector.Enter({literal}))");
                         Line("        {");
                         Line($"            CollectDifferences({oldAccess}, {newAccess}, collector);");
@@ -518,10 +605,21 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 Line($"    {accessibility} static {Result} Diff({extension}{parameterType} oldValue, {parameterType} newValue, {Runtime}PropertyPath? path = null, {Runtime}DiffSettings? settings = null)" +
                     $" => {Runtime}DiffCollector.Collect<{parameterType}>(oldValue, newValue, path, settings, CollectDifferences);");
             if (!host.GetMembers("HasDifferences").OfType<IMethodSymbol>().Any(m => m.Parameters.Length >= 2 &&
-                    SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, type) && SymbolEqualityComparer.Default.Equals(m.Parameters[1].Type, type)))
+                    SymbolEqualityComparer.Default.Equals(Canonical(m.Parameters[0].Type), type) && SymbolEqualityComparer.Default.Equals(Canonical(m.Parameters[1].Type), type)))
                 Line($"    {accessibility} static bool HasDifferences({extension}{parameterType} oldValue, {parameterType} newValue, {Runtime}DiffSettings? settings = null)" +
                     $" => {Runtime}DiffCollector.HasDifferences<{parameterType}>(oldValue, newValue, null, settings, CollectDifferences);");
         }
+
+        ITypeSymbol Canonical(ITypeSymbol type) => CanonicalType(compilation, type);
+
+        bool IsCustom(ITypeSymbol type) => customMethods.ContainsKey(Canonical(type));
+
+        string Name(ITypeSymbol type) => Canonical(type).WithNullableAnnotation(NullableAnnotation.NotAnnotated)
+            .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
+                SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
+
+        string NullableName(ITypeSymbol type) => Name(type) +
+            (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated ? "?" : "");
 
         void Fail(ITypeSymbol type, string via, Location? root, string reason)
         {
@@ -531,6 +629,31 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         void Line(string line) => source.AppendLine(line);
     }
+
+    // Tuples that differ only in element names are one type; the names are stripped so they share one comparison and one overload.
+    static ITypeSymbol CanonicalType(Compilation compilation, ITypeSymbol type)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                var element = CanonicalType(compilation, array.ElementType);
+                return ReferenceEquals(element, array.ElementType) ? type : compilation.CreateArrayTypeSymbol(element, array.Rank, array.NullableAnnotation);
+            case INamedTypeSymbol { IsTupleType: true, TupleUnderlyingType: { } underlying }:
+                return CanonicalType(compilation, underlying).WithNullableAnnotation(type.NullableAnnotation);
+            case INamedTypeSymbol { IsGenericType: true } or INamedTypeSymbol { ContainingType.IsGenericType: true }:
+                var named = (INamedTypeSymbol)type;
+                var container = named.ContainingType is { } outer ? (INamedTypeSymbol)CanonicalType(compilation, outer) : null;
+                var arguments = named.TypeArguments.Select(a => CanonicalType(compilation, a)).ToImmutableArray();
+                if (ReferenceEquals(container, named.ContainingType) && !arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()) return type;
+                var definition = container is null ? named.ConstructedFrom : container.GetTypeMembers(named.Name, named.Arity).First();
+                var rebuilt = named.Arity > 0 ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
+                return rebuilt.WithNullableAnnotation(named.NullableAnnotation);
+            default:
+                return type;
+        }
+    }
+
+    enum UnorderedKind { NotCollection, NoOp, Dictionary, Complex, Multiset }
 
     sealed class TypeModel(ITypeSymbol type)
     {
@@ -590,13 +713,6 @@ public sealed class DiffGenerator : IIncrementalGenerator
         type.DeclaredAccessibility == Accessibility.Public &&
         (type.ContainingType is null || IsPublic(type.ContainingType)) &&
         (type is not INamedTypeSymbol named || named.TypeArguments.All(IsPublic));
-
-    static string Name(ITypeSymbol type) => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
-        .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
-            SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier));
-
-    static string NullableName(ITypeSymbol type) => Name(type) +
-        (type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated ? "?" : "");
 
     static string Escape(string identifier) => "@" + identifier;
 }

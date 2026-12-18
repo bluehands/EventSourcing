@@ -17,6 +17,12 @@ public class RuntimeTests
     }
 
     [Fact]
+    public void Segments_print_as_their_path_text()
+    {
+        Assert.Equal(["Name", "[1.5]", "[2]"], PropertyPath.Empty.Push("Name").PushKey(1.5).PushIndex(2).Segments.Select(s => s.ToString()));
+    }
+
+    [Fact]
     public void Dictionary_ignores_apply_to_added_removed_and_modified_entries()
     {
         var path = PropertyPath.Empty.Push("Entries");

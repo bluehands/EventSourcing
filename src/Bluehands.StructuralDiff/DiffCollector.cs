@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Collections.Immutable;
 using System.ComponentModel;
 
@@ -246,6 +247,8 @@ public sealed class DiffCollector
     /// When both dictionaries expose different key comparers, a <see cref="DiffFallbackReason.KeyComparerMismatch"/> fallback is reported
     /// and keys are matched with the new dictionary's comparer, because the diff describes the transition to the new state.
     /// </summary>
+    // Enumerating through the interface boxes a struct enumerator once per dictionary (not per entry). Exact overloads below avoid it for the common types;
+    // a generic TDict overload cannot, because foreach over a type parameter binds to the interface's GetEnumerator and boxes as well.
     public void Dictionary<TKey, TValue>(IReadOnlyDictionary<TKey, TValue>? oldValue, IReadOnlyDictionary<TKey, TValue>? newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
         if (Precheck(oldValue, newValue)) return;
@@ -256,15 +259,19 @@ public sealed class DiffCollector
 
     void DictionaryEntries<TKey, TValue>(IReadOnlyDictionary<TKey, TValue> oldValue, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
+        var removed = 0;
         foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue, walk);
+            if (!DictionaryOld(pair.Key, pair.Value, newValue, walk)) removed++;
         }
+        // Counts tell how many new keys are absent from the old dictionary, so the additions pass can be skipped or cut short.
+        var additions = newValue.Count - (oldValue.Count - removed);
+        if (additions == 0) return;
         foreach (var pair in newValue)
         {
             if (Stopped) return;
-            DictionaryNew(pair.Key, pair.Value, oldValue);
+            if (DictionaryNew(pair.Key, pair.Value, oldValue) && --additions == 0) return;
         }
     }
 
@@ -286,15 +293,19 @@ public sealed class DiffCollector
             DictionaryNewComparer(oldValue, newValue!, newComparer, walk);
             return;
         }
+        var removed = 0;
         foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue, walk);
+            if (!DictionaryOld(pair.Key, pair.Value, newValue, walk)) removed++;
         }
+        // Counts tell how many new keys are absent from the old dictionary, so the additions pass can be skipped or cut short.
+        var additions = newValue.Count - (oldValue.Count - removed);
+        if (additions == 0) return;
         foreach (var pair in newValue)
         {
             if (Stopped) return;
-            DictionaryNew(pair.Key, pair.Value, oldValue);
+            if (DictionaryNew(pair.Key, pair.Value, oldValue) && --additions == 0) return;
         }
     }
 
@@ -307,15 +318,19 @@ public sealed class DiffCollector
             DictionaryNewComparer(oldValue, newValue!, newComparer, walk);
             return;
         }
+        var removed = 0;
         foreach (var pair in oldValue)
         {
             if (Stopped) return;
-            DictionaryOld(pair.Key, pair.Value, newValue, walk);
+            if (!DictionaryOld(pair.Key, pair.Value, newValue, walk)) removed++;
         }
+        // Counts tell how many new keys are absent from the old dictionary, so the additions pass can be skipped or cut short.
+        var additions = newValue.Count - (oldValue.Count - removed);
+        if (additions == 0) return;
         foreach (var pair in newValue)
         {
             if (Stopped) return;
-            DictionaryNew(pair.Key, pair.Value, oldValue);
+            if (DictionaryNew(pair.Key, pair.Value, oldValue) && --additions == 0) return;
         }
     }
 
@@ -359,19 +374,26 @@ public sealed class DiffCollector
             Exit();
         }
     }
-    void DictionaryOld<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
+    // Entering a key boxes struct keys, so values that are the same reference (shared between states) are skipped before.
+    bool DictionaryOld<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> newValue, DiffWalk<TValue> walk) where TKey : notnull
     {
-        if (!EnterKey(key)) return;
-        if (newValue.TryGetValue(key, out var updated)) walk(value, updated, this);
+        var found = newValue.TryGetValue(key, out var updated);
+        if (found && Same(value, updated!) || !EnterKey(key)) return found;
+        if (found) walk(value, updated!, this);
         else Removed(value);
         Exit();
+        return found;
     }
 
-    void DictionaryNew<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> oldValue) where TKey : notnull
+    static bool Same<T>(T oldValue, T newValue) => !typeof(T).IsValueType && ReferenceEquals(oldValue, newValue);
+
+    bool DictionaryNew<TKey, TValue>(TKey key, TValue value, IReadOnlyDictionary<TKey, TValue> oldValue) where TKey : notnull
     {
-        if (oldValue.ContainsKey(key) || !EnterKey(key)) return;
+        if (oldValue.ContainsKey(key)) return false;
+        if (!EnterKey(key)) return true; // ignored, but still an added key for the count
         Added(value);
         Exit();
+        return true;
     }
 
     /// <summary>
@@ -495,8 +517,9 @@ public sealed class DiffCollector
         foreach (var (k, item) in oldItems)
         {
             if (Stopped) return;
-            if (!EnterKey(k)) continue;
-            if (newItems.TryGetValue(k, out var updated)) walk(item, updated, this);
+            var found = newItems.TryGetValue(k, out var updated);
+            if (found && Same(item, updated!) || !EnterKey(k)) continue;
+            if (found) walk(item, updated!, this);
             else Removed(item);
             Exit();
         }
@@ -564,6 +587,77 @@ public sealed class DiffCollector
         }
         if (!Equals(oldValue, newValue)) Changed(oldValue, newValue);
     }
+    /// <summary>
+    /// Compares sequences as multisets at the current path: order is ignored, duplicates are counted. Surplus old occurrences are reported as
+    /// removed (old enumeration order), then surplus new occurrences as added (new enumeration order). Elements are not traversed.
+    /// </summary>
+    public void Unordered<T>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue)
+    {
+        if (Precheck(oldValue, newValue)) return;
+        if (oldValue is T[] oldArray && newValue is T[] newArray ? oldArray.AsSpan().SequenceEqual(newArray) :
+            oldValue is List<T> oldList && newValue is List<T> newList ? CollectionsMarshal.AsSpan(oldList).SequenceEqual(CollectionsMarshal.AsSpan(newList)) :
+            oldValue!.SequenceEqual(newValue!)) return;
+        Multiset(oldValue!, newValue!);
+    }
+
+    /// <summary>Allocation-free fast path for <see cref="ImmutableArray{T}"/>. A default array differs from a non-default one (one whole-array change).</summary>
+    public void Unordered<T>(ImmutableArray<T> oldValue, ImmutableArray<T> newValue)
+    {
+        if (Stopped) return;
+        if (oldValue.IsDefault || newValue.IsDefault)
+        {
+            if (!oldValue.Equals(newValue)) Changed(oldValue, newValue);
+            return;
+        }
+        if (oldValue == newValue || oldValue.AsSpan().SequenceEqual(newValue.AsSpan())) return;
+        Multiset(oldValue, newValue);
+    }
+
+    void Multiset<T>(IEnumerable<T> oldValue, IEnumerable<T> newValue)
+    {
+        // Dictionary can't hold null keys, so nulls are counted separately. After the new pass, counts hold the surplus old occurrences.
+#pragma warning disable CS8714 // null items never reach the dictionary
+        var counts = new Dictionary<T, int>();
+#pragma warning restore CS8714
+        var nulls = 0;
+        foreach (var item in oldValue)
+        {
+            if (item is null) nulls++;
+            else counts[item] = counts.GetValueOrDefault(item) + 1;
+        }
+        List<T>? added = null;
+        foreach (var item in newValue)
+        {
+            if (item is null)
+            {
+                if (nulls > 0) nulls--;
+                else if (_stopAtFirst) { Added(item); return; }
+                else (added ??= []).Add(item);
+            }
+            else if (counts.TryGetValue(item, out var count) && count > 0) counts[item] = count - 1;
+            else if (_stopAtFirst) { Added(item); return; }
+            else (added ??= []).Add(item);
+        }
+        foreach (var item in oldValue)
+        {
+            if (Stopped) return;
+            if (item is null)
+            {
+                if (nulls > 0) { nulls--; Removed(item); }
+            }
+            else if (counts[item] > 0)
+            {
+                counts[item]--;
+                Removed(item);
+            }
+        }
+        if (added is null) return;
+        foreach (var item in added)
+        {
+            if (Stopped) return;
+            Added(item);
+        }
+    }
     /// <summary>Compares sequences by position; positions past the shorter sequence are reported as added or removed. With <paramref name="atomicElements"/>, the sequences are compared as one value.</summary>
     public void Enumerable<T>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue, DiffWalk<T> walk, bool atomicElements)
     {
@@ -582,7 +676,7 @@ public sealed class DiffCollector
             var hasNew = newItems.MoveNext();
             if (!hasOld && !hasNew) break;
             if (Stopped) return;
-            if (!EnterIndex(index)) continue;
+            if (hasOld && hasNew && Same(oldItems.Current, newItems.Current) || !EnterIndex(index)) continue;
             if (!hasOld) Added(newItems.Current);
             else if (!hasNew) Removed(oldItems.Current);
             else walk(oldItems.Current, newItems.Current, this);
@@ -624,7 +718,7 @@ public sealed class DiffCollector
         for (var i = 0; i < Math.Max(oldCount, newCount); i++)
         {
             if (Stopped) return;
-            if (!EnterIndex(i)) continue;
+            if (i < oldCount && i < newCount && Same(oldValue[i], newValue[i]) || !EnterIndex(i)) continue;
             if (i >= oldCount) Added(newValue[i]);
             else if (i >= newCount) Removed(oldValue[i]);
             else walk(oldValue[i], newValue[i], this);
@@ -638,7 +732,7 @@ public sealed class DiffCollector
         for (var i = 0; i < Math.Max(oldValue.Length, newValue.Length); i++)
         {
             if (Stopped) return false;
-            if (!EnterIndex(i)) continue;
+            if (i < oldValue.Length && i < newValue.Length && Same(oldValue[i], newValue[i]) || !EnterIndex(i)) continue;
             if (i >= oldValue.Length) Added(newValue[i]);
             else if (i >= newValue.Length) Removed(oldValue[i]);
             else walk(oldValue[i], newValue[i], this);

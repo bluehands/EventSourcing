@@ -4,31 +4,9 @@ Status: open. Completed items are in `../done/diff-improvements.md`.
 
 Scope: evolve `Bluehands.StructuralDiff`. Prioritize predictable collection semantics and correctness over adding options. Keep ordered comparisons as the default.
 
-## 1. Unordered comparison for atomic lists
+## 1. Element comparer for unordered collections
 
-Sets are already compared by membership. Still open: opt-in unordered comparison for lists per collection property/path.
-
-- Compare as a multiset: ignore order but preserve duplicate counts.
-- Allow an `IEqualityComparer<T>`, such as `StringComparer.OrdinalIgnoreCase`.
-- Report one whole-collection difference, consistent with current atomic-collection behavior.
-- Do not require elements to implement `IComparable`.
-- Use equality-based counting rather than sorting. With a well-behaved hash comparer, comparison is generally O(n).
-
-Expected behavior:
-
-```text
-[a, b, a] vs [b, a, a] -> equal
-[a, b, a] vs [b, a]    -> different
-```
-
-Acceptance checks:
-
-- Reordering alone produces no difference.
-- Duplicate-count changes produce a difference.
-- Empty collections, null elements, null collection transitions, and custom equality are covered.
-- Existing ordered comparisons retain their behavior.
-- Explicit custom element comparisons are not silently bypassed; define their interaction with unordered matching before implementation.
-- `HasDifferences` stays equivalent to `!Diff(...).IsEmpty`, and unchanged lists stay allocation-free where possible.
+Unordered comparison is done in 1.1.0 (see `../done/diff-improvements.md`). Still open, only if a consumer needs it: an `IEqualityComparer<T>` for the multiset, such as `StringComparer.OrdinalIgnoreCase`. Define how it is configured at compile time and how it relates to custom element comparisons before implementing.
 
 ## 2. Test coverage for custom comparisons at ignored paths
 
