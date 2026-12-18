@@ -1129,7 +1129,10 @@ public class GeneratorTests
             public record Model(Gen<(int a, int b)>.Plain H, Gen<(int x, int y)>.Plain I, Outer<int>.Inner<(string a, int b)> F, Outer<int>.Inner<(string x, int y)> G,
                 (string key, string displayValue) A, (string queryInputName, string scriptParameterName) B,
                 List<(string a, int b)> C, List<(string x, int y)> D, ((string p, int q) n, string r)? E);
-            [Diff(typeof(Model))] public static partial class Comparisons;
+            [Diff(typeof(Model))] public static partial class Comparisons
+            {
+                public static bool HasDifferences((string key, string displayValue) a, (string key, string displayValue) b, DiffSettings? settings = null) => a != b;
+            }
             public static class Scenario
             {
                 public static object Run() => Comparisons.Diff(
