@@ -1124,17 +1124,44 @@ public class GeneratorTests
         var differences = Run("""
             using Bluehands.StructuralDiff;
             using System.Collections.Generic;
-            public record Model((string key, string displayValue) A, (string queryInputName, string scriptParameterName) B,
+            public class Outer<T> { public record Inner<U>(U V); }
+            public record Model(Outer<int>.Inner<(string a, int b)> F, Outer<int>.Inner<(string x, int y)> G,
+                (string key, string displayValue) A, (string queryInputName, string scriptParameterName) B,
                 List<(string a, int b)> C, List<(string x, int y)> D, ((string p, int q) n, string r)? E);
             [Diff(typeof(Model))] public static partial class Comparisons;
             public static class Scenario
             {
                 public static object Run() => Comparisons.Diff(
-                    new Model(("k", "v"), ("q", "s"), [("a", 1)], [("x", 1)], (("p", 1), "r")),
-                    new Model(("k", "w"), ("q", "t"), [("a", 2)], [("x", 2)], (("p", 2), "r")));
+                    new Model(new(("a", 1)), new(("x", 1)), ("k", "v"), ("q", "s"), [("a", 1)], [("x", 1)], (("p", 1), "r")),
+                    new Model(new(("a", 2)), new(("x", 2)), ("k", "w"), ("q", "t"), [("a", 2)], [("x", 2)], (("p", 2), "r")));
             }
             """);
-        Assert.Equal(["A", "B", "C", "D", "E"], differences.Select(d => d.PropertyPath.ToString()));
+        Assert.Equal(["A", "B", "C", "D", "E", "F.V", "G.V"], differences.Select(d => d.PropertyPath.ToString()));
+    }
+
+    [Fact]
+    public void Custom_comparisons_are_not_called_for_the_same_instance()
+    {
+        Assert.Empty(Run("""
+            using Bluehands.StructuralDiff;
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+            public record Item(int A);
+            public record Model(Item P, List<Item> L, Dictionary<string, Item> D);
+            [Diff(typeof(Model))] public static partial class Comparisons
+            {
+                public static ImmutableArray<Difference> Diff(Item? a, Item? b, PropertyPath? path = null, DiffSettings? settings = null) =>
+                    [Difference.Changed(path ?? PropertyPath.Empty, a, b)];
+            }
+            public static class Scenario
+            {
+                public static object Run()
+                {
+                    var item = new Item(1);
+                    return Comparisons.Diff(new Model(item, [item], new() { ["k"] = item }), new Model(item, [item], new() { ["k"] = item }));
+                }
+            }
+            """));
     }
 
     internal static ImmutableArray<Difference> Run(string source) => (ImmutableArray<Difference>)Invoke(source);

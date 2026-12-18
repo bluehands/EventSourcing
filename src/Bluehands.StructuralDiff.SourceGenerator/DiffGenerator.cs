@@ -152,9 +152,9 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         public IReadOnlyList<INamedTypeSymbol> DerivedFrom(ITypeSymbol type)
         {
-            var own = Of(compilation.Assembly).TryGetValue(type, out var ownList) ? ownList : [];
+            var own = Of(Compilation.Assembly).TryGetValue(type, out var ownList) ? ownList : [];
             var declaring = type.ContainingAssembly;
-            if (declaring is null || SymbolEqualityComparer.Default.Equals(declaring, compilation.Assembly)) return own;
+            if (declaring is null || SymbolEqualityComparer.Default.Equals(declaring, Compilation.Assembly)) return own;
             return Of(declaring).TryGetValue(type, out var declaredList) ? [.. own, .. declaredList] : own;
         }
 
@@ -163,11 +163,11 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Build(IAssemblySymbol assembly)
         {
-            var own = SymbolEqualityComparer.Default.Equals(assembly, compilation.Assembly);
+            var own = SymbolEqualityComparer.Default.Equals(assembly, Compilation.Assembly);
             var result = new Dictionary<ITypeSymbol, List<INamedTypeSymbol>>(SymbolEqualityComparer.Default);
             foreach (var type in AllTypes(assembly.GlobalNamespace))
             {
-                if (type.IsAbstract || HasOpenType(type) || !own && !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly)) continue;
+                if (type.IsAbstract || HasOpenType(type) || !own && !Compilation.IsSymbolAccessibleWithin(type, Compilation.Assembly)) continue;
                 foreach (var related in RelatedTypes(type).Skip(1))
                 {
                     if (!own && !SymbolEqualityComparer.Default.Equals(related.ContainingAssembly, assembly)) continue;
@@ -401,7 +401,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
         // Validated after all attributes are read, because TreatAsValue and MatchBy declarations may follow the Unordered declaration.
         void ValidateUnordered(ITypeSymbol type, string name, Location? location)
         {
-            if (configurations[type].IgnoredProperties.Contains(name)) return;
+            if (RelatedTypes(type).Any(t => configurations.TryGetValue(t, out var configuration) && configuration.IgnoredProperties.Contains(name))) return;
             var property = RelatedTypes(type).SelectMany(t => t.GetMembers(name).OfType<IPropertySymbol>())
                 .FirstOrDefault(p => !p.IsStatic && !p.IsIndexer && p.GetMethod?.DeclaredAccessibility == Accessibility.Public);
             var kind = property is null ? UnorderedKind.NotCollection : Classify(property.Type);
@@ -415,10 +415,10 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         UnorderedKind Classify(ITypeSymbol type)
         {
-            if (HasCustom(type)) return UnorderedKind.NoOp;
             if (IsNullableStruct(type, out var underlying)) return Classify(underlying);
             var enumerable = FindInterface(type, "System.Collections.Generic.IEnumerable<T>");
             if (enumerable is null || type.SpecialType == SpecialType.System_String) return UnorderedKind.NotCollection;
+            if (HasCustom(type)) return UnorderedKind.NoOp;
             if (IsAtomic(type)) return UnorderedKind.NoOp;
             if (FindInterface(type, "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>") is not null ||
                 FindInterface(type, "System.Collections.Generic.IDictionary<TKey, TValue>") is not null) return UnorderedKind.Dictionary;
@@ -588,7 +588,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                         Line($"        if (!global::System.Collections.Generic.EqualityComparer<{propertyType}>.Default.Equals({oldAccess}, {newAccess})) collector.Changed({literal}, {oldAccess}, {newAccess});");
                     else
                     {
-                        var shortcut = property.Type.IsReferenceType && !hasCustom ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
+                        var shortcut = property.Type.IsReferenceType ? $"!global::System.Object.ReferenceEquals({oldAccess}, {newAccess}) && " : "";
                         Line($"        if ({shortcut}collector.Enter({literal}))");
                         Line("        {");
                         Line($"            CollectDifferences({oldAccess}, {newAccess}, collector);");
@@ -618,10 +618,14 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     return ReferenceEquals(element, array.ElementType) ? type : compilation.CreateArrayTypeSymbol(element, array.Rank, array.NullableAnnotation);
                 case INamedTypeSymbol { IsTupleType: true, TupleUnderlyingType: { } underlying }:
                     return Canonical(underlying).WithNullableAnnotation(type.NullableAnnotation);
-                case INamedTypeSymbol { IsGenericType: true, ContainingType: null or { IsGenericType: false } } named:
+                case INamedTypeSymbol { IsGenericType: true } or INamedTypeSymbol { ContainingType.IsGenericType: true }:
+                    var named = (INamedTypeSymbol)type;
+                    var container = named.ContainingType is { } outer ? (INamedTypeSymbol)Canonical(outer) : null;
                     var arguments = named.TypeArguments.Select(a => Canonical(a)).ToImmutableArray();
-                    return arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()
-                        ? named.ConstructedFrom.Construct(arguments, named.TypeArgumentNullableAnnotations).WithNullableAnnotation(named.NullableAnnotation) : type;
+                    if (ReferenceEquals(container, named.ContainingType) && !arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()) return type;
+                    var definition = container is null ? named.ConstructedFrom : container.GetTypeMembers(named.Name, named.Arity).First();
+                    var rebuilt = definition.IsGenericType ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
+                    return rebuilt.WithNullableAnnotation(named.NullableAnnotation);
                 default:
                     return type;
             }

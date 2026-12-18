@@ -191,7 +191,7 @@ public static partial class CustomerComparisons
 }
 ```
 
-Custom methods own null handling, exclusions below their own path, and their returned differences; generated code doesn't call them at an exactly ignored path. Build results with `Difference.Changed(path, old, new)`, `Difference.Added(path, value)`, and `Difference.Removed(path, value)`; the `Difference` constructor defaults `Kind` to `Changed`. Collections with custom element comparisons are compared element-by-element, rather than bypassing those methods with `SequenceEqual`.
+Custom methods own exclusions below their own path and their returned differences; generated code doesn't call them at an exactly ignored path. Comparing a value with itself never yields differences: custom methods aren't called for reference-equal inputs (including `null` vs `null`), neither for properties nor for collection elements and dictionary values. `null` vs non-null still reaches them, so they must handle it. (Before 1.1.0, custom methods were called for reference-equal properties.) Build results with `Difference.Changed(path, old, new)`, `Difference.Added(path, value)`, and `Difference.Removed(path, value)`; the `Difference` constructor defaults `Kind` to `Changed`. Collections with custom element comparisons are compared element-by-element, rather than bypassing those methods with `SequenceEqual`.
 
 ## Diagnostics and limits
 

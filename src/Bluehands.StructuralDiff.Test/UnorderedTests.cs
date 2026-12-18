@@ -136,6 +136,25 @@ public class UnorderedTests
             """));
     }
 
+    [Fact]
+    public void Ignore_declared_on_a_related_type_satisfies_Unordered_validation() =>
+        Assert.Empty(Errors("""
+            public record Item(int A);
+            public record Base(List<Item> Items);
+            public record Derived(List<Item> Items) : Base(Items);
+            [Diff(typeof(Base), "Items")] [Diff(typeof(Derived), Unordered = ["Items"])] public static partial class Comparisons;
+            """));
+
+    [Fact]
+    public void Unordered_on_a_string_with_a_custom_comparison_is_still_reported() =>
+        Assert.Equal(["SDIFF008"], Errors("""
+            public record Model(string Name);
+            [Diff(typeof(Model), Unordered = ["Name"])] public static partial class Comparisons
+            {
+                public static ImmutableArray<Difference> Diff(string? a, string? b, PropertyPath? path = null, DiffSettings? settings = null) => [];
+            }
+            """));
+
     [Theory]
     [InlineData("string Name, List<int> Tags", "Missing", "SDIFF008")]
     [InlineData("string Name, List<int> Tags", "Name", "SDIFF008")]
