@@ -631,9 +631,11 @@ public sealed class DiffCollector
             if (item is null)
             {
                 if (nulls > 0) nulls--;
+                else if (_stopAtFirst) { Added(item); return; }
                 else (added ??= []).Add(item);
             }
             else if (counts.TryGetValue(item, out var count) && count > 0) counts[item] = count - 1;
+            else if (_stopAtFirst) { Added(item); return; }
             else (added ??= []).Add(item);
         }
         foreach (var item in oldValue)

@@ -1164,6 +1164,23 @@ public class GeneratorTests
             """));
     }
 
+    [Fact]
+    public void Subtypes_of_a_tuple_instantiated_base_are_found_regardless_of_element_names()
+    {
+        Assert.Empty(Run("""
+            using Bluehands.StructuralDiff;
+            using System.Collections.Generic;
+            public abstract record Base<T>(T V);
+            public record Leaf(List<int> L) : Base<(int a, int b)>((1, 2));
+            public record Holder(Base<(int a, int b)> B);
+            [Diff(typeof(Holder))] public static partial class Comparisons;
+            public static class Scenario
+            {
+                public static object Run() => Comparisons.Diff(new Holder(new Leaf([1])), new Holder(new Leaf([1])));
+            }
+            """));
+    }
+
     internal static ImmutableArray<Difference> Run(string source) => (ImmutableArray<Difference>)Invoke(source);
 
     static object Invoke(string source, OptimizationLevel level = OptimizationLevel.Debug) =>

@@ -152,10 +152,10 @@ public sealed class DiffGenerator : IIncrementalGenerator
 
         public IReadOnlyList<INamedTypeSymbol> DerivedFrom(ITypeSymbol type)
         {
-            var own = Of(Compilation.Assembly).TryGetValue(type, out var ownList) ? ownList : [];
+            var own = Of(Compilation.Assembly).TryGetValue(CanonicalType(Compilation, type), out var ownList) ? ownList : [];
             var declaring = type.ContainingAssembly;
             if (declaring is null || SymbolEqualityComparer.Default.Equals(declaring, Compilation.Assembly)) return own;
-            return Of(declaring).TryGetValue(type, out var declaredList) ? [.. own, .. declaredList] : own;
+            return Of(declaring).TryGetValue(CanonicalType(Compilation, type), out var declaredList) ? [.. own, .. declaredList] : own;
         }
 
         Dictionary<ITypeSymbol, List<INamedTypeSymbol>> Of(IAssemblySymbol assembly) =>
@@ -171,7 +171,8 @@ public sealed class DiffGenerator : IIncrementalGenerator
                 foreach (var related in RelatedTypes(type).Skip(1))
                 {
                     if (!own && !SymbolEqualityComparer.Default.Equals(related.ContainingAssembly, assembly)) continue;
-                    if (!result.TryGetValue(related, out var list)) result.Add(related, list = []);
+                    var key = CanonicalType(Compilation, related);
+                    if (!result.TryGetValue(key, out var list)) result.Add(key, list = []);
                     list.Add(type);
                 }
             }
@@ -608,28 +609,7 @@ public sealed class DiffGenerator : IIncrementalGenerator
                     $" => {Runtime}DiffCollector.HasDifferences<{parameterType}>(oldValue, newValue, null, settings, CollectDifferences);");
         }
 
-        // Tuples that differ only in element names are one type; the names are stripped so they share one comparison and one overload.
-        ITypeSymbol Canonical(ITypeSymbol type)
-        {
-            switch (type)
-            {
-                case IArrayTypeSymbol array:
-                    var element = Canonical(array.ElementType);
-                    return ReferenceEquals(element, array.ElementType) ? type : compilation.CreateArrayTypeSymbol(element, array.Rank, array.NullableAnnotation);
-                case INamedTypeSymbol { IsTupleType: true, TupleUnderlyingType: { } underlying }:
-                    return Canonical(underlying).WithNullableAnnotation(type.NullableAnnotation);
-                case INamedTypeSymbol { IsGenericType: true } or INamedTypeSymbol { ContainingType.IsGenericType: true }:
-                    var named = (INamedTypeSymbol)type;
-                    var container = named.ContainingType is { } outer ? (INamedTypeSymbol)Canonical(outer) : null;
-                    var arguments = named.TypeArguments.Select(a => Canonical(a)).ToImmutableArray();
-                    if (ReferenceEquals(container, named.ContainingType) && !arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()) return type;
-                    var definition = container is null ? named.ConstructedFrom : container.GetTypeMembers(named.Name, named.Arity).First();
-                    var rebuilt = definition.IsGenericType ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
-                    return rebuilt.WithNullableAnnotation(named.NullableAnnotation);
-                default:
-                    return type;
-            }
-        }
+        ITypeSymbol Canonical(ITypeSymbol type) => CanonicalType(compilation, type);
 
         bool IsCustom(ITypeSymbol type) => customMethods.ContainsKey(Canonical(type));
 
@@ -647,6 +627,29 @@ public sealed class DiffGenerator : IIncrementalGenerator
         }
 
         void Line(string line) => source.AppendLine(line);
+    }
+
+    // Tuples that differ only in element names are one type; the names are stripped so they share one comparison and one overload.
+    static ITypeSymbol CanonicalType(Compilation compilation, ITypeSymbol type)
+    {
+        switch (type)
+        {
+            case IArrayTypeSymbol array:
+                var element = CanonicalType(compilation, array.ElementType);
+                return ReferenceEquals(element, array.ElementType) ? type : compilation.CreateArrayTypeSymbol(element, array.Rank, array.NullableAnnotation);
+            case INamedTypeSymbol { IsTupleType: true, TupleUnderlyingType: { } underlying }:
+                return CanonicalType(compilation, underlying).WithNullableAnnotation(type.NullableAnnotation);
+            case INamedTypeSymbol { IsGenericType: true } or INamedTypeSymbol { ContainingType.IsGenericType: true }:
+                var named = (INamedTypeSymbol)type;
+                var container = named.ContainingType is { } outer ? (INamedTypeSymbol)CanonicalType(compilation, outer) : null;
+                var arguments = named.TypeArguments.Select(a => CanonicalType(compilation, a)).ToImmutableArray();
+                if (ReferenceEquals(container, named.ContainingType) && !arguments.Where((a, i) => !ReferenceEquals(a, named.TypeArguments[i])).Any()) return type;
+                var definition = container is null ? named.ConstructedFrom : container.GetTypeMembers(named.Name, named.Arity).First();
+                var rebuilt = definition.IsGenericType ? definition.Construct(arguments, named.TypeArgumentNullableAnnotations) : definition;
+                return rebuilt.WithNullableAnnotation(named.NullableAnnotation);
+            default:
+                return type;
+        }
     }
 
     enum UnorderedKind { NotCollection, NoOp, Dictionary, Complex, Multiset }

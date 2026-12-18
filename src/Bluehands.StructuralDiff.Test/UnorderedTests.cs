@@ -166,4 +166,17 @@ public class UnorderedTests
             public record Model({{members}});
             [Diff(typeof(Model), Unordered = ["{{name}}"])] public static partial class Comparisons;
             """));
-}
+
+    [Fact]
+    public void HasDifferences_stops_at_the_first_unmatched_element()
+    {
+        Assert.Equal(true, Assert.Single(GeneratorTests.Run(Prelude + """
+            public record Model(IEnumerable<int> P);
+            [Diff(typeof(Model), Unordered = ["P"])] public static partial class Comparisons;
+            public static class Scenario
+            {
+                static IEnumerable<int> Throwing() { yield return 1; throw new InvalidOperationException("enumerated past the first element"); }
+                public static object Run() => ImmutableArray.Create(new Difference(PropertyPath.Empty, Comparisons.HasDifferences(new Model([]), new Model(Throwing())), null));
+            }
+            """)).OldValue);
+    }}
