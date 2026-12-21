@@ -8,3 +8,8 @@ Bluehands.StructuralDiff.DiffAttribute.Unordered.get -> string![]?
 Bluehands.StructuralDiff.DiffAttribute.Unordered.set -> void
 Bluehands.StructuralDiff.DiffCollector.Unordered<T>(System.Collections.Generic.IEnumerable<T>? oldValue, System.Collections.Generic.IEnumerable<T>? newValue) -> void
 Bluehands.StructuralDiff.DiffCollector.Unordered<T>(System.Collections.Immutable.ImmutableArray<T> oldValue, System.Collections.Immutable.ImmutableArray<T> newValue) -> void
+Bluehands.StructuralDiff.UnorderedDiffMode
+Bluehands.StructuralDiff.UnorderedDiffMode.PerElement = 0 -> Bluehands.StructuralDiff.UnorderedDiffMode
+Bluehands.StructuralDiff.UnorderedDiffMode.WholeCollection = 1 -> Bluehands.StructuralDiff.UnorderedDiffMode
+Bluehands.StructuralDiff.DiffSettings.UnorderedMode.get -> Bluehands.StructuralDiff.UnorderedDiffMode
+Bluehands.StructuralDiff.DiffSettings.UnorderedMode.init -> void

@@ -406,6 +406,13 @@ public sealed class DiffCollector
     public void Set<T>(IReadOnlySet<T>? oldValue, IReadOnlySet<T>? newValue)
     {
         if (Precheck(oldValue, newValue)) return;
+        if (WholeCollection)
+        {
+            var mismatch = ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var wholeComparer);
+            if (mismatch) ReportSetComparerMismatch();
+            if (!(mismatch ? new HashSet<T>(oldValue!, wholeComparer).SetEquals(newValue!) : newValue!.SetEquals(oldValue!))) Changed(oldValue, newValue);
+            return;
+        }
         if (ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var newComparer))
         {
             SetNewComparer(oldValue!, newValue!, newComparer);
@@ -428,6 +435,13 @@ public sealed class DiffCollector
     public void Set<T>(ISet<T>? oldValue, ISet<T>? newValue)
     {
         if (Precheck(oldValue, newValue)) return;
+        if (WholeCollection)
+        {
+            var mismatch = ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var wholeComparer);
+            if (mismatch) ReportSetComparerMismatch();
+            if (!(mismatch ? new HashSet<T>(oldValue!, wholeComparer).SetEquals(newValue!) : newValue!.SetEquals(oldValue!))) Changed(oldValue, newValue);
+            return;
+        }
         if (ComparersDiffer(SetComparer<T>(oldValue), SetComparer<T>(newValue), out var newComparer))
         {
             SetNewComparer(oldValue!, newValue!, newComparer);
@@ -597,6 +611,11 @@ public sealed class DiffCollector
         if (oldValue is T[] oldArray && newValue is T[] newArray ? oldArray.AsSpan().SequenceEqual(newArray) :
             oldValue is List<T> oldList && newValue is List<T> newList ? CollectionsMarshal.AsSpan(oldList).SequenceEqual(CollectionsMarshal.AsSpan(newList)) :
             oldValue!.SequenceEqual(newValue!)) return;
+        if (WholeCollection)
+        {
+            if (!MultisetEquals(oldValue!, newValue!)) Changed(oldValue, newValue);
+            return;
+        }
         Multiset(oldValue!, newValue!);
     }
 
@@ -610,9 +629,41 @@ public sealed class DiffCollector
             return;
         }
         if (oldValue == newValue || oldValue.AsSpan().SequenceEqual(newValue.AsSpan())) return;
+        if (WholeCollection)
+        {
+            if (!MultisetEquals(oldValue, newValue)) Changed(oldValue, newValue);
+            return;
+        }
         Multiset(oldValue, newValue);
     }
 
+    bool WholeCollection => _settings?.UnorderedMode == UnorderedDiffMode.WholeCollection;
+
+    static bool MultisetEquals<T>(IEnumerable<T> oldValue, IEnumerable<T> newValue)
+    {
+#pragma warning disable CS8714 // null items never reach the dictionary
+        var counts = new Dictionary<T, int>();
+#pragma warning restore CS8714
+        var nulls = 0;
+        foreach (var item in oldValue)
+        {
+            if (item is null) nulls++;
+            else counts[item] = counts.GetValueOrDefault(item) + 1;
+        }
+        foreach (var item in newValue)
+        {
+            if (item is null)
+            {
+                if (nulls-- == 0) return false;
+            }
+            else if (!counts.TryGetValue(item, out var count) || count == 0) return false;
+            else counts[item] = count - 1;
+        }
+        if (nulls != 0) return false;
+        foreach (var count in counts.Values)
+            if (count != 0) return false;
+        return true;
+    }
     void Multiset<T>(IEnumerable<T> oldValue, IEnumerable<T> newValue)
     {
         // Dictionary can't hold null keys, so nulls are counted separately. After the new pass, counts hold the surplus old occurrences.

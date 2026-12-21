@@ -5,10 +5,10 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Version>1.1.0$([System.String]::Copy('$(VersionSuffixLocal)').Trim())</Version>
+    <Version>1.2.0$([System.String]::Copy('$(VersionSuffixLocal)').Trim())</Version>
     <PackageVersion>$(Version)</PackageVersion>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <FileVersion>1.2.0.0</FileVersion>
     <PackageId>Bluehands.StructuralDiff</PackageId>
     <PackageDescription>Source-generated structural comparisons with typed property paths for immutable .NET models. No event store dependency.</PackageDescription>
     <PackageTags>Diff,StructuralDiff,Comparison,SourceGenerator,Immutable,Records</PackageTags>

@@ -153,6 +153,13 @@ public static partial class CustomerComparisons;
 - Complex elements without `MatchBy` (`SDIFF009`) and dictionaries (`SDIFF009`; they are matched by key already) are rejected: use `MatchBy` or `TreatAsValue`. Unknown or non-collection names are `SDIFF008`.
 - The setting is per comparison class. To compare the same model ordered in one place and unordered in another, use two comparison classes.
 
+### Whole-collection mode
+
+By default sets and unordered multisets are reported per element. For a before/after display, set `DiffSettings.UnorderedMode` to `UnorderedDiffMode.WholeCollection`: a changed set or unordered multiset is then reported as one `Changed` difference at the collection path, carrying the complete old and new collection. Equal collections (and reordered multisets) report nothing. Keyed (`MatchBy`) collections, dictionaries and ordered collections are not affected.
+
+```csharp
+var settings = new DiffSettings { UnorderedMode = UnorderedDiffMode.WholeCollection };
+```
 ## Rewriting keys
 
 Keys in paths (dictionary keys, `MatchBy` keys) can be rewritten after the diff, e.g. to show a display name instead of an id:
