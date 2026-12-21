@@ -93,4 +93,19 @@ public class WholeCollectionModeTests
     {
         Assert.Equal([Difference.Removed(P, "a")], Multiset(["a", "a"], ["a"], new DiffSettings()));
     }
+
+    [Theory]
+    [InlineData(UnorderedDiffMode.PerElement)]
+    [InlineData(UnorderedDiffMode.WholeCollection)]
+    public void Covariant_arrays_behind_an_object_typed_multiset_are_compared(UnorderedDiffMode mode)
+    {
+        var settings = new DiffSettings { UnorderedMode = mode };
+        object[] old = new string[] { "a", "b" };
+        object[] @new = new string[] { "b", "a" };
+        Assert.Empty(DiffCollector.Collect(old, @new, P, settings, (a, b, c) => c.Unordered<object>(a, b)));
+
+        @new = new string[] { "a", "c" };
+        Assert.NotEmpty(DiffCollector.Collect(old, @new, P, settings, (a, b, c) => c.Unordered<object>(a, b)));
+        Assert.True(DiffCollector.HasDifferences(old, @new, P, settings, (a, b, c) => c.Unordered<object>(a, b)));
+    }
 }

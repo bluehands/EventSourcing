@@ -608,7 +608,7 @@ public sealed class DiffCollector
     public void Unordered<T>(IEnumerable<T>? oldValue, IEnumerable<T>? newValue)
     {
         if (Precheck(oldValue, newValue)) return;
-        if (oldValue is T[] oldArray && newValue is T[] newArray ? oldArray.AsSpan().SequenceEqual(newArray) :
+        if (oldValue is T[] oldArray && newValue is T[] newArray ? ((ReadOnlySpan<T>)oldArray).SequenceEqual(newArray) :
             oldValue is List<T> oldList && newValue is List<T> newList ? CollectionsMarshal.AsSpan(oldList).SequenceEqual(CollectionsMarshal.AsSpan(newList)) :
             oldValue!.SequenceEqual(newValue!)) return;
         if (WholeCollection)
